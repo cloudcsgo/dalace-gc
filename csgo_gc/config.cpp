@@ -264,6 +264,8 @@ GCConfig::GCConfig()
         m_banReason = 14;
     }
     m_liveReload = config.GetNumber("live_reload", m_liveReload);
+    m_haveConnection = config.GetNumber("have_connection", m_haveConnection);
+    m_caseOpenDelay = std::clamp(config.GetNumber("case_open_delay", m_caseOpenDelay), 0.0f, 10.0f);
 
     {
         std::string major{ config.GetString("store_major", std::string_view{}) };

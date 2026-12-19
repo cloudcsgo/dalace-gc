@@ -276,6 +276,12 @@ public:
     // 21 (the last CS:GO major, Paris 2023) is "latest"
     uint32_t StoreMajor() const { return m_storeMajor; }
 
+    // 0 = the game has no connection to the game coordinator ("connecting to the CS:GO network"), 1 = connected
+    bool HaveConnection() const { return m_haveConnection; }
+
+    // seconds the result of opening a case is held back, so the game plays the spin first (0 = at once)
+    float CaseOpenDelay() const { return m_caseOpenDelay; }
+
     const OperationConfig &Operation() const { return m_operation; }
     const MatchBansConfig &MatchBans() const { return m_matchBans; }
     int CommendedFriendly() const { return m_commendedFriendly; }
@@ -357,6 +363,8 @@ private:
     uint32_t m_banReason{ 1 };
     bool m_liveReload{ true };
     uint32_t m_storeMajor{ 18 };
+    bool m_haveConnection{ true };
+    float m_caseOpenDelay{ 0.0f };
     OperationConfig m_operation;
     MatchBansConfig m_matchBans;
     int m_commendedFriendly{ 0 };

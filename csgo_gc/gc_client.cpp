@@ -1857,6 +1857,12 @@ void ClientGC::HandleMatchListRequest(GCMessageRead &messageRead)
                 stats->add_scores(last ? entry.kills * 2 + entry.assists : 0);
                 stats->add_pings(0);
                 stats->add_mvps(0);
+                stats->add_enemy_kills(last ? entry.kills : 0);
+                stats->add_enemy_headshots(0);
+                stats->add_enemy_2ks(0);
+                stats->add_enemy_3ks(0);
+                stats->add_enemy_4ks(0);
+                stats->add_enemy_5ks(0);
                 stats->add_team_scores(won);
                 stats->add_team_scores(lost);
                 stats->set_max_rounds(static_cast<uint32_t>(std::max(totalRounds, std::max(won, lost) * 2)));
@@ -2561,8 +2567,59 @@ void ClientGC::ApplyOperationConfig(bool send)
     }
 }
 
+void ClientGC::SendAfterCaseOpenDelay(std::function<void()> send)
+{
+    const float delay = GetConfig().CaseOpenDelay();
+    if (delay <= 0.0f)
+    {
+        send();
+        return;
+    }
+
+    m_delayedSends.push_back({ std::chrono::steady_clock::now()
+            + std::chrono::milliseconds(static_cast<int64_t>(delay * 1000.0f)),
+        std::move(send) });
+}
+
+void ClientGC::RunDelayedSends()
+{
+    if (m_delayedSends.empty())
+    {
+        return;
+    }
+
+    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    std::vector<DelayedSend> due;
+    for (size_t i = 0; i < m_delayedSends.size();)
+    {
+        if (m_delayedSends[i].due <= now)
+        {
+            due.push_back(std::move(m_delayedSends[i]));
+            m_delayedSends.erase(m_delayedSends.begin() + i);
+        }
+        else
+        {
+            i++;
+        }
+    }
+
+    for (DelayedSend &item : due)
+    {
+        item.send();
+    }
+}
+
+void ClientGC::SendConnectionStatus(bool connected)
+{
+    CMsgConnectionStatus status;
+    status.set_status(connected ? GCConnectionStatus_HAVE_SESSION : GCConnectionStatus_NO_SESSION);
+    SendMessageToGame(false, k_EMsgGCClientConnectionStatus, status);
+}
+
 void ClientGC::LiveReloadTick()
 {
+    RunDelayedSends();
+
     const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
     if (now - m_lastReloadCheck < std::chrono::seconds(1))
     {
@@ -2581,6 +2638,11 @@ void ClientGC::LiveReloadTick()
     if (ReloadConfigIfChanged())
     {
         Platform::Print("Live reload: config applied\n");
+        if (GetConfig().HaveConnection() != m_connectionShown)
+        {
+            m_connectionShown = GetConfig().HaveConnection();
+            SendConnectionStatus(m_connectionShown); // back online: the game says hello again and gets its welcome
+        }
         ApplyOperationConfig(true);
         SendMatchmakingHello();
         PublishStarBalance();
@@ -2761,6 +2823,16 @@ void ClientGC::SendRankUpdate()
 
 void ClientGC::OnClientHello(GCMessageRead &messageRead)
 {
+    // have_connection 0: the game coordinator doesn't answer, the game stays on "connecting to the network"
+    if (!GetConfig().HaveConnection())
+    {
+        CMsgClientHello ignored;
+        (void)messageRead.ReadProtobuf(ignored);
+        m_connectionShown = false;
+        SendConnectionStatus(false);
+        return;
+    }
+
     ApplyOperationConfig(false);
     PublishStarBalance();
     CMsgClientHello hello;
@@ -4124,19 +4196,23 @@ void ClientGC::UnlockCrate(GCMessageRead &messageRead)
             newItem,
             notification))
     {
-        if (destroyCrate.has_type_id())
-        {
-            SendMessageToGame(true, k_ESOMsg_Destroy, destroyCrate);
-        }
+        // the game starts its spin when the open is clicked, the result must not beat it
+        SendAfterCaseOpenDelay([this, destroyCrate, destroyKey, newItem, notification]()
+            {
+                if (destroyCrate.has_type_id())
+                {
+                    SendMessageToGame(true, k_ESOMsg_Destroy, destroyCrate);
+                }
 
-        if (destroyKey.has_type_id())
-        {
-            SendMessageToGame(true, k_ESOMsg_Destroy, destroyKey);
-        }
+                if (destroyKey.has_type_id())
+                {
+                    SendMessageToGame(true, k_ESOMsg_Destroy, destroyKey);
+                }
 
-        SendMessageToGame(true, k_ESOMsg_Create, newItem);
+                SendMessageToGame(true, k_ESOMsg_Create, newItem);
 
-        SendMessageToGame(false, k_EMsgGCItemCustomizationNotification, notification);
+                SendMessageToGame(false, k_EMsgGCItemCustomizationNotification, notification);
+            });
 
         RecordCaseOpened(crateDefIndex, newItem);
     }

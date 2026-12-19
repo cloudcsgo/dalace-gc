@@ -11973,6 +11973,150 @@
 				"USD"		"99"
 			}
 		}
+		"crate_patch_pack03"
+		{
+			"item_link"		"crate_patch_pack03"
+			"category_tags"		"Misc"
+			"prices"
+			{
+				"EUR"		"95"
+			}
+		}
+		"crate_sticker_pack_op_riptide_capsule"
+		{
+			"item_link"		"crate_sticker_pack_op_riptide_capsule"
+			"category_tags"		"Misc"
+			"prices"
+			{
+				"EUR"		"95"
+			}
+		}
+		"crate_sticker_pack_riptide_surfshop"
+		{
+			"item_link"		"crate_sticker_pack_riptide_surfshop"
+			"category_tags"		"Misc"
+			"prices"
+			{
+				"EUR"		"95"
+			}
+		}
+		"crate_community_29"
+		{
+			"item_link"		"crate_community_29"
+			"category_tags"		"Misc"
+			"prices"
+			{
+				"EUR"		"95"
+			}
+		}
+		"selfopeningitem_set_train_2021_ancient_standalone"
+		{
+			"item_link"		"selfopeningitem_set_train_2021_ancient_standalone"
+			"category_tags"		"Misc"
+			"prices"
+			{
+				"EUR"		"95"
+			}
+		}
+		"selfopeningitem_set_train_2021_legendary_standalone"
+		{
+			"item_link"		"selfopeningitem_set_train_2021_legendary_standalone"
+			"category_tags"		"Misc"
+			"prices"
+			{
+				"EUR"		"95"
+			}
+		}
+		"selfopeningitem_set_train_2021_mythical_standalone"
+		{
+			"item_link"		"selfopeningitem_set_train_2021_mythical_standalone"
+			"category_tags"		"Misc"
+			"prices"
+			{
+				"EUR"		"95"
+			}
+		}
+		"selfopeningitem_set_train_2021_rare_standalone"
+		{
+			"item_link"		"selfopeningitem_set_train_2021_rare_standalone"
+			"category_tags"		"Misc"
+			"prices"
+			{
+				"EUR"		"95"
+			}
+		}
+		"selfopeningitem_set_mirage_2021"
+		{
+			"item_link"		"selfopeningitem_set_mirage_2021"
+			"category_tags"		"Misc"
+			"prices"
+			{
+				"EUR"		"95"
+			}
+		}
+		"selfopeningitem_set_dust_2_2021"
+		{
+			"item_link"		"selfopeningitem_set_dust_2_2021"
+			"category_tags"		"Misc"
+			"prices"
+			{
+				"EUR"		"95"
+			}
+		}
+		"selfopeningitem_set_vertigo_2021"
+		{
+			"item_link"		"selfopeningitem_set_vertigo_2021"
+			"category_tags"		"Misc"
+			"prices"
+			{
+				"EUR"		"95"
+			}
+		}
+		"character_operator_dossier_op11_ancient1"
+		{
+			"item_link"		"character_operator_dossier_op11_ancient1"
+			"category_tags"		"Misc"
+			"prices"
+			{
+				"EUR"		"95"
+			}
+		}
+		"character_operator_dossier_op11_ancient2"
+		{
+			"item_link"		"character_operator_dossier_op11_ancient2"
+			"category_tags"		"Misc"
+			"prices"
+			{
+				"EUR"		"95"
+			}
+		}
+		"character_operator_dossier_op11_legendary"
+		{
+			"item_link"		"character_operator_dossier_op11_legendary"
+			"category_tags"		"Misc"
+			"prices"
+			{
+				"EUR"		"95"
+			}
+		}
+		"character_operator_dossier_op11_mythical"
+		{
+			"item_link"		"character_operator_dossier_op11_mythical"
+			"category_tags"		"Misc"
+			"prices"
+			{
+				"EUR"		"95"
+			}
+		}
+		"character_operator_dossier_op11_rare"
+		{
+			"item_link"		"character_operator_dossier_op11_rare"
+			"category_tags"		"Misc"
+			"prices"
+			{
+				"EUR"		"95"
+			}
+		}
 	}
 	"timed_sales"
 	{

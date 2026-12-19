@@ -9,6 +9,7 @@
 #include <atomic>
 #include <chrono>
 #include <ctime>
+#include <functional>
 
 // how long the player is on cooldown right now (0 = not), kept up to date by the gc thread so the
 // game thread can stop a match from starting
@@ -138,6 +139,18 @@ private:
 
     // the cooldown the config asks for, counted down from when it started (0 = none)
     uint32_t BanSecondsRemaining(uint32_t &reason);
+
+    // sends that wait a moment (the result of opening a case, so the game can play the spin first)
+    struct DelayedSend
+    {
+        std::chrono::steady_clock::time_point due;
+        std::function<void()> send;
+    };
+    std::vector<DelayedSend> m_delayedSends;
+    void SendAfterCaseOpenDelay(std::function<void()> send);
+    void RunDelayedSends();
+    bool m_connectionShown{ true };
+    void SendConnectionStatus(bool connected);
     void ApplyRuleBan(uint32_t rule);
     void LoadRuleBan();
     void SaveRuleBan() const;
