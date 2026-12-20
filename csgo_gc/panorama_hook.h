@@ -152,6 +152,18 @@ namespace PanoramaHook
         g_scriptRequest += '\n';
     }
     int PatchBotDifficulty(std::string &source);
+
+    // FakeMM: the search takes 10 seconds (5 in deathmatch), the map tiles show a wait time, a prime-only search
+    // without prime becomes an unranked one (mainmenu_play.js), and the match starts on a fresh map
+    // (popup_accept_match.js). both make the change in the script as it loads, the files stay as they are.
+    // they return how many changes were made
+    int PatchFakeMMPlay(std::string &source);
+    int PatchFakeMMAccept(std::string &source);
+
+    // the store's pro teams tab becomes the tournament tab (mainmenu_store.js); the trade-up page leaves out what
+    // the contract can't take: knives, gloves and agents (crafting.js). both change the script as it loads
+    int PatchStoreTournamentTab(std::string &source);
+    int PatchCraftingHideIneligible(std::string &source);
     int PatchMatchEndGate(std::string &source, const char *readyFlag, const char *kind);
 
     // {"drops": {...}, "xp": {...}, "skill": {...}} as the screens expect; "{}" for nothing

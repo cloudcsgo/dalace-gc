@@ -2388,6 +2388,55 @@ uint64_t Inventory::EquippedStatTrakMusicKitItemId() const
     return 0;
 }
 
+uint64_t Inventory::EquippedStatTrakWeaponItemId(const std::string &weapon, uint32_t team) const
+{
+    const bool knife = weapon.rfind("knife", 0) == 0 || weapon.rfind("bayonet", 0) == 0;
+    const std::string weaponName = "weapon_" + weapon;
+
+    for (const auto &pair : m_items)
+    {
+        const CSOEconItem &item = pair.second;
+
+        bool equipped = false;
+        for (const CSOEconItemEquipped &state : item.equipped_state())
+        {
+            if (state.new_class() == team)
+            {
+                equipped = true;
+                break;
+            }
+        }
+        if (!equipped)
+        {
+            continue;
+        }
+
+        // a weapon counter: StatTrak with the score type 0 (kills), not a music kit or a coin
+        MusicKit::AttributeValues values = ReadKillEaterAttributes(m_itemSchema, item);
+        if (!values.hasKillEater || (values.hasKillEaterScoreType && values.killEaterScoreType != 0))
+        {
+            continue;
+        }
+
+        const ItemInfo *info = m_itemSchema.ItemInfoByDefIndex(item.def_index());
+        if (!info)
+        {
+            continue;
+        }
+
+        if (info->m_name == weaponName)
+        {
+            return item.id();
+        }
+        if (knife && (info->m_name.find("knife") != std::string::npos || info->m_name.find("bayonet") != std::string::npos))
+        {
+            return item.id();
+        }
+    }
+
+    return 0;
+}
+
 uint32_t Inventory::MusicKitMVPCount(uint64_t musicKitItemId) const
 {
     auto it = m_items.find(musicKitItemId);

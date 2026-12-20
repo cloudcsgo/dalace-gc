@@ -265,6 +265,9 @@ GCConfig::GCConfig()
     }
     m_liveReload = config.GetNumber("live_reload", m_liveReload);
     m_haveConnection = config.GetNumber("have_connection", m_haveConnection);
+    m_fakeMM = config.GetNumber("fake_mm", m_fakeMM);
+    m_localServersOfficial = config.GetNumber("local_servers_official", m_localServersOfficial);
+    m_statTrakKills = config.GetNumber("stattrak_kills", m_statTrakKills);
     m_caseOpenDelay = std::clamp(config.GetNumber("case_open_delay", m_caseOpenDelay), 0.0f, 10.0f);
 
     {

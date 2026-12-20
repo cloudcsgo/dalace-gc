@@ -25,6 +25,13 @@ struct LocalMatchResult
     char map[64];
 };
 
+// the buffer of GCEvent::LocalPlayerKill
+struct LocalKill
+{
+    int32_t team; // the local player's team: 2 = T, 3 = CT
+    char weapon[48]; // the game's name for the weapon, without weapon_ (ak47, knife, ...)
+};
+
 enum class GCEvent
 {
     Message, // id contains the message type, buffer contains the payload
@@ -39,6 +46,7 @@ enum class GCEvent
     LocalPlayerDeath, // sent to client gc when the local player dies
     LocalNemesisNamed, // sent to client gc, buffer contains the bot name (text)
     LocalNemesisSlain, // sent to client gc, buffer contains the bot name (text)
+    LocalPlayerKill, // sent to client gc when the local player kills someone, buffer holds a LocalKill
     MatchRuleBan, // sent to client gc, buffer holds a MatchBanRuleId (uint32): something got the player a cooldown
     LiveReloadTick, // sent to client gc about once a second from the main thread, applies edited config and inventory files
 };

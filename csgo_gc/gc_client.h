@@ -148,6 +148,13 @@ private:
     };
     std::vector<DelayedSend> m_delayedSends;
     void SendAfterCaseOpenDelay(std::function<void()> send);
+    void SendAfter(float seconds, std::function<void()> send);
+
+    // FakeMM
+    bool m_fakeSearching{};
+    uint32_t m_fakeSearchId{};
+    std::vector<uint32_t> m_fakeSearchAccounts;
+    void SendFakeSearchUpdate(uint32_t searchId);
     void RunDelayedSends();
     bool m_connectionShown{ true };
     void SendConnectionStatus(bool connected);

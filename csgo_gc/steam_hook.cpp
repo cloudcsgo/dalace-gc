@@ -565,6 +565,13 @@ private:
         if (!strcmp(eventName, "begin_new_match") || !strcmp(eventName, "round_announce_match_start"))
         {
             s_localKills = s_localDeaths = s_localAssists = 0;
+
+            // local_servers_official: the game calls a server official when sv_mmqueue_reservation starts with Q. on
+            // a server somebody else hosts the command does nothing
+            if (GetConfig().LocalServersOfficial())
+            {
+                PanoramaHook::RequestMainMenuScript("try { GameInterfaceAPI.ConsoleCommand( 'sv_mmqueue_reservation Q1' ); } catch ( e ) {}");
+            }
             return;
         }
 
@@ -588,6 +595,19 @@ private:
         else if (event->GetInt("attacker") == info.userId)
         {
             s_localKills++;
+
+            // a kill counts for the StatTrak of the weapon, whoever it was (a bot too)
+            if (GetConfig().StatTrakKills())
+            {
+                LocalKill kill{};
+                kill.team = s_localTeam;
+                const char *weapon = event->GetString("weapon", "");
+                snprintf(kill.weapon, sizeof(kill.weapon), "%s", weapon ? weapon : "");
+                if (kill.weapon[0])
+                {
+                    s_clientGC->m_gc.PostToGC(GCEvent::LocalPlayerKill, 0, &kill, sizeof(kill));
+                }
+            }
         }
         if (event->GetInt("assister") == info.userId)
         {

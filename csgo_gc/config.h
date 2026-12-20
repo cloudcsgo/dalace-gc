@@ -279,6 +279,17 @@ public:
     // 0 = the game has no connection to the game coordinator ("connecting to the CS:GO network"), 1 = connected
     bool HaveConnection() const { return m_haveConnection; }
 
+    // FakeMM: the GC answers matchmaking start / stop (a search in progress, the VAC and unranked checks)
+    // instead of staying silent, which makes the game say matchmaking is unavailable
+    bool FakeMM() const { return m_fakeMM; }
+
+    // the game treats a local (listen) server as an official one: sv_mmqueue_reservation gets the "Q" it looks for
+    bool LocalServersOfficial() const { return m_localServersOfficial; }
+
+    // a kill with a StatTrak weapon counts, a bot or anyone else. the gc counts it itself and drops the
+    // counts the game server sends for weapons, so nothing is counted twice
+    bool StatTrakKills() const { return m_statTrakKills; }
+
     // seconds the result of opening a case is held back, so the game plays the spin first (0 = at once)
     float CaseOpenDelay() const { return m_caseOpenDelay; }
 
@@ -364,6 +375,9 @@ private:
     bool m_liveReload{ true };
     uint32_t m_storeMajor{ 18 };
     bool m_haveConnection{ true };
+    bool m_fakeMM{ true };
+    bool m_localServersOfficial{ false };
+    bool m_statTrakKills{ false };
     float m_caseOpenDelay{ 0.0f };
     OperationConfig m_operation;
     MatchBansConfig m_matchBans;

@@ -65,6 +65,21 @@
 // a restart. an unfinished edit that doesn't parse is ignored until it does
 "live_reload"	"1"
 
+// 1 = FakeMM: the game coordinator answers a matchmaking search (a search in progress, then stop) instead of
+// staying silent, so the game doesn't report matchmaking as unavailable. it also refuses a search for a VAC
+// banned account (vac_banned) and a prime-only search without prime (has_prime 0: only the unranked queue is
+// open). the accept popup and the local match start come from the panorama (mainmenu_play.js and
+// popup_accept_match.js)
+"fake_mm"	"1"
+
+// 1 = the game takes a local server (a listen server, a map started by the fake matchmaking) for an official one
+// (the game checks sv_mmqueue_reservation for a "Q"), the way it takes a Valve matchmaking server
+"local_servers_official"	"1"
+
+// 1 = a kill with a StatTrak weapon counts for its counter, whoever the victim is (bots too). the gc counts the
+// kills itself, the counts a game server sends for weapons are ignored so nothing is counted twice
+"stattrak_kills"	"1"
+
 // 1 = the game is connected to the game coordinator. 0 = it isn't: the game stays on "connecting to the CS:GO
 // network" and the inventory, store and matchmaking don't load. applied while the game runs too
 "have_connection"	"1"

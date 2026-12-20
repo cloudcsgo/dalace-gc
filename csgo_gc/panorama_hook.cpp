@@ -761,28 +761,23 @@ int PanoramaHook::PatchFakeMMAccept(std::string &source)
 		var csgoGcSession = null;
 		var csgoGcPartySize = 1;
 		try { csgoGcSession = LobbyAPI.GetSessionSettings(); csgoGcPartySize = PartyListAPI.GetCount(); } catch ( e ) {}
-		if ( csgoGcSession && csgoGcSession.game && csgoGcPartySize > 1 )
+		if ( csgoGcSession && csgoGcSession.game && csgoGcPartySize > 1 && LobbyAPI.BIsHost() )
 		{
-			// Only the lobby host creates the listen server. Party members must not
-			// fall through to the solo map-launch path and start separate matches.
-			if ( LobbyAPI.BIsHost() )
-			{
-				var csgoGcSettings = {
-					update: {
-						Options: { action: 'custommatch', server: 'listen' },
-						Game: {
-							mode: csgoGcSession.game.mode,
-							type: csgoGcSession.game.type,
-							mapgroupname: csgoGcSession.game.mapgroupname,
-							gamemodeflags: csgoGcSession.game.gamemodeflags,
-							prime: csgoGcSession.game.prime
-						},
-						System: { access: ( csgoGcSession.system && csgoGcSession.system.access ) ? csgoGcSession.system.access : 'private' }
-					}
-				};
-				LobbyAPI.UpdateSessionSettings( csgoGcSettings );
-				LobbyAPI.StartMatchmaking( '', '', '', '' );
-			}
+			var csgoGcSettings = {
+				update: {
+					Options: { action: 'custommatch', server: 'listen' },
+					Game: {
+						mode: csgoGcSession.game.mode,
+						type: csgoGcSession.game.type,
+						mapgroupname: csgoGcSession.game.mapgroupname,
+						gamemodeflags: csgoGcSession.game.gamemodeflags,
+						prime: csgoGcSession.game.prime
+					},
+					System: { access: ( csgoGcSession.system && csgoGcSession.system.access ) ? csgoGcSession.system.access : 'private' }
+				}
+			};
+			LobbyAPI.UpdateSessionSettings( csgoGcSettings );
+			LobbyAPI.StartMatchmaking( '', '', '', '' );
 			return;
 		}
 

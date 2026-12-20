@@ -164,6 +164,9 @@ public:
     // eater score type being the music kit value.
     uint64_t EquippedStatTrakMusicKitItemId() const;
 
+    // the StatTrak weapon of this team that the game's weapon name stands for (0 = none)
+    uint64_t EquippedStatTrakWeaponItemId(const std::string &weapon, uint32_t team) const;
+
     // The "kill eater" counter of the given music kit, or 0 when the item is
     // absent or has no counter.
     uint32_t MusicKitMVPCount(uint64_t musicKitItemId) const;

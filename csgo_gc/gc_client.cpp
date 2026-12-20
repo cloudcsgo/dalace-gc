@@ -519,6 +519,22 @@ void ClientGC::HandleEvent(GCEvent type, uint64_t id, const std::vector<uint8_t>
         m_career.RecordDeath();
         break;
 
+    case GCEvent::LocalPlayerKill:
+        if (GetConfig().StatTrakKills() && buffer.size() == sizeof(LocalKill))
+        {
+            LocalKill kill;
+            memcpy(&kill, buffer.data(), sizeof(kill));
+            kill.weapon[sizeof(kill.weapon) - 1] = 0;
+
+            const uint64_t itemId = m_inventory.EquippedStatTrakWeaponItemId(kill.weapon, static_cast<uint32_t>(kill.team));
+            CMsgSOSingleObject update;
+            if (itemId && m_inventory.IncrementKillCountAttribute(itemId, 1, update))
+            {
+                SendMessageToGame(true, k_ESOMsg_Update, update);
+            }
+        }
+        break;
+
     case GCEvent::MatchRuleBan:
         if (buffer.size() == sizeof(uint32_t))
         {
@@ -1571,6 +1587,28 @@ void ClientGC::HandleMessage(uint32_t type, const void *data, uint32_t size)
     }
 }
 
+void ClientGC::SendFakeSearchUpdate(uint32_t searchId)
+{
+    // a newer search (or a stop) ended this one
+    if (!m_fakeSearching || searchId != m_fakeSearchId)
+    {
+        return;
+    }
+
+    CMsgGCCStrike15_v2_MatchmakingGC2ClientUpdate update;
+    update.set_matchmaking(1);
+    for (uint32_t account : m_fakeSearchAccounts)
+    {
+        update.add_waiting_account_id_sessions(account);
+    }
+    update.mutable_global_stats()->set_players_searching(1);
+    update.mutable_global_stats()->set_search_time_avg(10);
+    SendMessageToGame(false, k_EMsgGCCStrike15_v2_MatchmakingGC2ClientUpdate, update);
+
+    // the real gc keeps the search status coming while the game waits
+    SendAfter(5.0f, [this, searchId]() { SendFakeSearchUpdate(searchId); });
+}
+
 void ClientGC::IgnoreMatchmakingStart(GCMessageRead &messageRead)
 {
     CMsgGCCStrike15_v2_MatchmakingStart request;
@@ -1579,26 +1617,74 @@ void ClientGC::IgnoreMatchmakingStart(GCMessageRead &messageRead)
     // on cooldown (ban_* in config.vt or a match rule): the search is turned down, the way the real GC
     // does it, with the account listed as penalized
     uint32_t banReason = 0;
-    if (BanSecondsRemaining(banReason) == 0)
+    if (BanSecondsRemaining(banReason) > 0)
+    {
+        Platform::Print("Matchmaking start refused: the account is on a cooldown\n");
+
+        CMsgGCCStrike15_v2_MatchmakingGC2ClientUpdate update;
+        update.set_matchmaking(0);
+        update.add_penalty_account_id_sessions(AccountId());
+        SendMessageToGame(false, k_EMsgGCCStrike15_v2_MatchmakingGC2ClientUpdate, update);
+
+        // make sure the game knows about the cooldown (its timer and message)
+        SendMatchmakingHello();
+        return;
+    }
+
+    if (!GetConfig().FakeMM())
     {
         return;
     }
 
-    Platform::Print("Matchmaking start refused: the account is on a cooldown\n");
+    // FakeMM: answer the way the real GC does, so the game doesn't report matchmaking as unavailable
+    CMsgGCCStrike15_v2_MatchmakingGC2ClientUpdate refusal;
+    refusal.set_matchmaking(0);
 
-    CMsgGCCStrike15_v2_MatchmakingGC2ClientUpdate update;
-    update.set_matchmaking(0);
-    update.add_penalty_account_id_sessions(AccountId());
-    SendMessageToGame(false, k_EMsgGCCStrike15_v2_MatchmakingGC2ClientUpdate, update);
+    if (GetConfig().AccountStatus())
+    {
+        // vac_banned: the game's own "VAC banned" message
+        Platform::Print("FakeMM: search refused, the account is VAC banned\n");
+        refusal.add_vacbanned_account_id_sessions(AccountId());
+        SendMessageToGame(false, k_EMsgGCCStrike15_v2_MatchmakingGC2ClientUpdate, refusal);
+        return;
+    }
 
-    // make sure the game knows about the cooldown (its timer and message)
-    SendMatchmakingHello();
+    if (request.prime_only() && !GetConfig().PrimeStatus())
+    {
+        // without prime only the unranked queue is open
+        Platform::Print("FakeMM: search refused, prime matches need prime (unranked matches are open)\n");
+        refusal.set_error("InvalidGameMode");
+        SendMessageToGame(false, k_EMsgGCCStrike15_v2_MatchmakingGC2ClientUpdate, refusal);
+        return;
+    }
+
+    m_fakeSearching = true;
+    m_fakeSearchId++;
+    m_fakeSearchAccounts.assign(request.account_ids().begin(), request.account_ids().end());
+    if (m_fakeSearchAccounts.empty())
+    {
+        m_fakeSearchAccounts.push_back(AccountId());
+    }
+
+    Platform::Print("FakeMM: searching\n");
+    SendFakeSearchUpdate(m_fakeSearchId);
 }
 
 void ClientGC::IgnoreMatchmakingStop(GCMessageRead &messageRead)
 {
     CMsgGCCStrike15_v2_MatchmakingStop request;
     (void)messageRead.ReadProtobuf(request);
+
+    if (m_fakeSearching)
+    {
+        // FakeMM: the search is over (cancelled, or the match started)
+        m_fakeSearching = false;
+        Platform::Print("FakeMM: search stopped\n");
+
+        CMsgGCCStrike15_v2_MatchmakingGC2ClientUpdate update;
+        update.set_matchmaking(0);
+        SendMessageToGame(false, k_EMsgGCCStrike15_v2_MatchmakingGC2ClientUpdate, update);
+    }
 }
 
 void ClientGC::IgnorePartyRegister(GCMessageRead &messageRead)
@@ -2567,6 +2653,13 @@ void ClientGC::ApplyOperationConfig(bool send)
     }
 }
 
+void ClientGC::SendAfter(float seconds, std::function<void()> send)
+{
+    m_delayedSends.push_back({ std::chrono::steady_clock::now()
+            + std::chrono::milliseconds(static_cast<int64_t>(seconds * 1000.0f)),
+        std::move(send) });
+}
+
 void ClientGC::SendAfterCaseOpenDelay(std::function<void()> send)
 {
     const float delay = GetConfig().CaseOpenDelay();
@@ -2576,9 +2669,7 @@ void ClientGC::SendAfterCaseOpenDelay(std::function<void()> send)
         return;
     }
 
-    m_delayedSends.push_back({ std::chrono::steady_clock::now()
-            + std::chrono::milliseconds(static_cast<int64_t>(delay * 1000.0f)),
-        std::move(send) });
+    SendAfter(delay, std::move(send));
 }
 
 void ClientGC::RunDelayedSends()
@@ -3093,6 +3184,12 @@ void ClientGC::IncrementKillCountAttribute(GCMessageRead &messageRead)
     }
 
     assert(message.event_type() == 0 || message.event_type() == 1);
+
+    // stattrak_kills: the kills are counted from the game's events, the server's count of them would be a second one
+    if (GetConfig().StatTrakKills() && message.event_type() == 0)
+    {
+        return;
+    }
 
     CMsgSOSingleObject update;
     if (m_inventory.IncrementKillCountAttribute(message.item_id(), message.amount(), update))
