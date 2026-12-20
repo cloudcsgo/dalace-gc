@@ -2388,69 +2388,6 @@ uint64_t Inventory::EquippedStatTrakMusicKitItemId() const
     return 0;
 }
 
-uint64_t Inventory::EquippedStatTrakWeaponItemId(const std::string &weapon, uint32_t team) const
-{
-    // player_death normally reports names such as "ak47", but some game
-    // builds / event producers already include the "weapon_" prefix. Normalize
-    // both forms before looking up the item definition; otherwise the latter
-    // becomes "weapon_weapon_ak47" and no StatTrak item is found.
-    std::string normalizedWeapon = weapon;
-    if (normalizedWeapon.rfind("weapon_", 0) == 0)
-    {
-        normalizedWeapon.erase(0, sizeof("weapon_") - 1);
-    }
-    if (normalizedWeapon.empty())
-    {
-        return 0;
-    }
-
-    const bool knife = normalizedWeapon.rfind("knife", 0) == 0 || normalizedWeapon.rfind("bayonet", 0) == 0;
-    const std::string weaponName = "weapon_" + normalizedWeapon;
-
-    for (const auto &pair : m_items)
-    {
-        const CSOEconItem &item = pair.second;
-
-        bool equipped = false;
-        for (const CSOEconItemEquipped &state : item.equipped_state())
-        {
-            if (state.new_class() == team)
-            {
-                equipped = true;
-                break;
-            }
-        }
-        if (!equipped)
-        {
-            continue;
-        }
-
-        // a weapon counter: StatTrak with the score type 0 (kills), not a music kit or a coin
-        MusicKit::AttributeValues values = ReadKillEaterAttributes(m_itemSchema, item);
-        if (!values.hasKillEater || (values.hasKillEaterScoreType && values.killEaterScoreType != 0))
-        {
-            continue;
-        }
-
-        const ItemInfo *info = m_itemSchema.ItemInfoByDefIndex(item.def_index());
-        if (!info)
-        {
-            continue;
-        }
-
-        if (info->m_name == weaponName)
-        {
-            return item.id();
-        }
-        if (knife && (info->m_name.find("knife") != std::string::npos || info->m_name.find("bayonet") != std::string::npos))
-        {
-            return item.id();
-        }
-    }
-
-    return 0;
-}
-
 uint32_t Inventory::MusicKitMVPCount(uint64_t musicKitItemId) const
 {
     auto it = m_items.find(musicKitItemId);
