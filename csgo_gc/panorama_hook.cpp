@@ -592,6 +592,225 @@ int PanoramaHook::PatchPlayerCardRanks(std::string &source)
     return count;
 }
 
+// replaces the first match of the pattern with the text; the text goes in as it is (no $ groups)
+static bool ReplaceFirstMatch(std::string &source, const std::regex &pattern, const std::string &replacement,
+    bool keepMatch = false, bool before = false)
+{
+    std::smatch match;
+    if (!std::regex_search(source, match, pattern))
+    {
+        return false;
+    }
+
+    const size_t position = static_cast<size_t>(match.position(0));
+    const size_t length = static_cast<size_t>(match.length(0));
+    if (keepMatch)
+    {
+        source.insert(before ? position : position + length, replacement);
+    }
+    else
+    {
+        source.replace(position, length, replacement);
+    }
+    return true;
+}
+
+int PanoramaHook::PatchStoreTournamentTab(std::string &source)
+{
+    int count = 0;
+
+    // the tab: itemsByCategory.proteams becomes itemsByCategory.tournament, with the tournament's name for its label
+    static const std::regex tab{ R"re(itemsByCategory\.proteams\s*=\s*aProTeams\s*;)re" };
+    if (ReplaceFirstMatch(source, tab, R"js(itemsByCategory.tournament = aProTeams;
+			try { m_elStore.SetDialogVariable( 'tournament_name', $.Localize( '#CSGO_Tournament_Event_Name_' + g_ActiveTournamentInfo.eventid ) ); } catch ( e ) {})js"))
+    {
+        count++;
+    }
+
+    // places that name the tab
+    static const std::regex name{ R"re(type\s*===\s*"proteams")re" };
+    std::string result;
+    std::sregex_iterator it{ source.begin(), source.end(), name };
+    std::sregex_iterator end;
+    size_t last = 0;
+    for (; it != end; ++it)
+    {
+        result.append(source, last, static_cast<size_t>(it->position(0)) - last);
+        result += "type === \"tournament\"";
+        last = static_cast<size_t>(it->position(0) + it->length(0));
+        count++;
+    }
+    result.append(source, last, std::string::npos);
+    source = std::move(result);
+
+    // the tab's place among the others
+    static const std::regex order{ R"re(var\s+tabsorder\s*=\s*\[\s*'operation'\s*,\s*'coupons')re" };
+    if (ReplaceFirstMatch(source, order, "var tabsorder = [ 'operation', 'tournament', 'coupons'"))
+    {
+        count++;
+    }
+
+    return count;
+}
+
+int PanoramaHook::PatchCraftingHideIneligible(std::string &source)
+{
+    // the contract's item list is the game's own and lists everything of the right rarity. knives, gloves and agents
+    // are red like the rest, and the gc turns them down, so they are taken out of the list here
+    static const std::regex update{ R"re(var\s+_UpdateCraftingPanelDisplay\s*=\s*function\s*\(\s*\)\s*\{)re" };
+    if (!ReplaceFirstMatch(source, update, R"js(var csgoGcHideIneligible = function()
+	{
+		try
+		{
+			var elList = $.GetContextPanel().FindChildTraverse( 'Crafting-Items' );
+			if ( !elList )
+			{
+				return;
+			}
+			elList.Children().forEach( function( elTile )
+			{
+				var bad = false;
+				try
+				{
+					var slot = String( InventoryAPI.GetSlot( elTile.id ) );
+					bad = slot === 'melee' || slot.indexOf( 'clothing' ) === 0 || slot === 'customplayer';
+				}
+				catch ( e ) {}
+				if ( bad )
+				{
+					elTile.visible = false;
+					elTile.AddClass( 'hidden' );
+				}
+			} );
+		}
+		catch ( e ) {}
+	};
+	var _UpdateCraftingPanelDisplay = function()
+	{
+		$.Schedule( 0.1, csgoGcHideIneligible );
+		$.Schedule( 0.5, csgoGcHideIneligible );
+		$.Schedule( 1.5, csgoGcHideIneligible );)js"))
+    {
+        return 0;
+    }
+    return 1;
+}
+
+int PanoramaHook::PatchFakeMMPlay(std::string &source)
+{
+    int count = 0;
+
+    // the length of the search: deathmatch 5 s, everything else 10 s
+    static const std::regex delay{ R"re(function\s+_GetFakeMatchmakingDelay\s*\(\s*\)\s*\{)re" };
+    if (ReplaceFirstMatch(source, delay, R"js(function _GetFakeMatchmakingDelay()
+	{
+		var csgoGcMode = '';
+		try
+		{
+			var csgoGcSettings = LobbyAPI.GetSessionSettings();
+			if ( csgoGcSettings && csgoGcSettings.game && csgoGcSettings.game.mode )
+			{
+				csgoGcMode = csgoGcSettings.game.mode;
+			}
+		}
+		catch ( e ) {}
+		return csgoGcMode === 'deathmatch' ? 5.0 : 10.0;
+	}
+	function _GetFakeMatchmakingDelayOriginal()
+	{)js"))
+    {
+        count++;
+    }
+
+    // every map tile shows a wait time, the length of the search when the game has none
+    static const std::regex tiles{ R"re(var\s+numWait\s*=\s*FormatText\.SecondsToDDHHMMSSWithSymbolSeperator\(\s*seconds\s*\)\s*;\s*if\s*\(\s*numWait\s*\|\|\s*seconds\s*>\s*0\s*\))re" };
+    if (ReplaceFirstMatch(source, tiles, "if ( !( seconds > 0 ) ) { seconds = ( m_gameModeSetting === 'deathmatch' ) ? 5 : 10; }\n\t\t\t",
+            true, true))
+    {
+        count++;
+    }
+
+    // unranked matches: without prime only the unranked queue is open
+    static const std::regex vac{ R"re(if\s*\(\s*_BlockSearchIfVacBanned\(\s*\)\s*\)\s*return\s*;)re" };
+    if (ReplaceFirstMatch(source, vac, R"js(
+
+		try
+		{
+			if ( m_serverPrimeSetting && !PartyListAPI.GetFriendPrimeEligible( MyPersonaAPI.GetXuid() ) )
+			{
+				m_serverPrimeSetting = 0;
+				GameInterfaceAPI.SetSettingString( 'ui_playsettings_prime', '0' );
+				ApplyPrimeSetting();
+			}
+		}
+		catch ( e ) {}
+)js",
+            true, false))
+    {
+        count++;
+    }
+
+    return count;
+}
+
+int PanoramaHook::PatchFakeMMAccept(std::string &source)
+{
+    // the match starts: when the game is already on that map it leaves it first
+    static const std::regex launch{ R"re(GameInterfaceAPI\.ConsoleCommand\(\s*'game_type\s*'\s*\+\s*m_currentGameType\s*\)\s*;[\s\S]*?_WaitForConnectionAndSetBots\(\s*_GetTargetPlayerCount\(\)\s*\)\s*;)re" };
+    if (!ReplaceFirstMatch(source, launch, R"js(// a party: the host starts a listen server with the lobby's own map, mode and flags, and the others join through the lobby
+		var csgoGcSession = null;
+		var csgoGcPartySize = 1;
+		try { csgoGcSession = LobbyAPI.GetSessionSettings(); csgoGcPartySize = PartyListAPI.GetCount(); } catch ( e ) {}
+		if ( csgoGcSession && csgoGcSession.game && csgoGcPartySize > 1 )
+		{
+			// Only the lobby host creates the listen server. Party members must not
+			// fall through to the solo map-launch path and start separate matches.
+			if ( LobbyAPI.BIsHost() )
+			{
+				var csgoGcSettings = {
+					update: {
+						Options: { action: 'custommatch', server: 'listen' },
+						Game: {
+							mode: csgoGcSession.game.mode,
+							type: csgoGcSession.game.type,
+							mapgroupname: csgoGcSession.game.mapgroupname,
+							gamemodeflags: csgoGcSession.game.gamemodeflags,
+							prime: csgoGcSession.game.prime
+						},
+						System: { access: ( csgoGcSession.system && csgoGcSession.system.access ) ? csgoGcSession.system.access : 'private' }
+					}
+				};
+				LobbyAPI.UpdateSessionSettings( csgoGcSettings );
+				LobbyAPI.StartMatchmaking( '', '', '', '' );
+			}
+			return;
+		}
+
+		var csgoGcLaunch = function()
+		{
+			GameInterfaceAPI.ConsoleCommand( 'game_type '     + m_currentGameType );
+			GameInterfaceAPI.ConsoleCommand( 'game_mode '     + m_currentGameMode );
+			GameInterfaceAPI.ConsoleCommand( 'sv_skirmish_id ' + m_currentSkirmishId );
+			GameInterfaceAPI.ConsoleCommand( 'map '           + m_currentMap );
+			_WaitForConnectionAndSetBots( _GetTargetPlayerCount() );
+		};
+		var csgoGcCurrentMap = '';
+		try { csgoGcCurrentMap = GameStateAPI.GetMapBSPName() || ''; } catch ( e ) {}
+		if ( csgoGcCurrentMap !== '' && csgoGcCurrentMap === m_currentMap )
+		{
+			GameInterfaceAPI.ConsoleCommand( 'disconnect' );
+			$.Schedule( 1.0, csgoGcLaunch );
+		}
+		else
+		{
+			csgoGcLaunch();
+		})js"))
+    {
+        return 0;
+    }
+    return 1;
+}
+
 int PanoramaHook::PatchBotDifficulty(std::string &source)
 {
     static const std::regex last{ R"re((var\s+botDiff\s*=\s*)(GameInterfaceAPI\.GetSettingString\(\s*'player_botdifflast_s'\s*\)))re" };
@@ -2139,6 +2358,36 @@ void __fastcall Hk_RunScript(void *engine, void *edx, void *panel, const char *s
     {
         s_originalRunScript(engine, edx, panel, source, path, line, column, arg6, arg7);
         return;
+    }
+
+    // FakeMM changes the Play menu and the accept popup scripts; the patches below then work on the result
+    std::string fakeMMSource;
+    if (GetConfig().FakeMM() && (PathIsFile(path, "mainmenu_play.js") || PathIsFile(path, "popup_accept_match.js")))
+    {
+        const bool play = PathIsFile(path, "mainmenu_play.js");
+        fakeMMSource = source;
+        const int changes = play ? PanoramaHook::PatchFakeMMPlay(fakeMMSource) : PanoramaHook::PatchFakeMMAccept(fakeMMSource);
+        Platform::Print("Panorama: FakeMM %s in %s\n", changes ? "applied" : "not applied, the script didn't match",
+            play ? "mainmenu_play.js" : "popup_accept_match.js");
+        if (changes)
+        {
+            source = fakeMMSource.c_str();
+        }
+    }
+
+    // the store tab and the trade-up page
+    std::string storeSource;
+    if (PathIsFile(path, "mainmenu_store.js") || PathIsFile(path, "crafting.js"))
+    {
+        const bool store = PathIsFile(path, "mainmenu_store.js");
+        storeSource = source;
+        const int changes = store ? PanoramaHook::PatchStoreTournamentTab(storeSource) : PanoramaHook::PatchCraftingHideIneligible(storeSource);
+        Platform::Print("Panorama: %s %s\n", store ? "store tournament tab" : "trade-up item list",
+            changes ? "changed" : "not changed, the script didn't match");
+        if (changes)
+        {
+            source = storeSource.c_str();
+        }
     }
 
     const StarShopConfig &starShop = GetConfig().StarShop();
