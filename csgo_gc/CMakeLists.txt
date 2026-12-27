@@ -375,7 +375,12 @@ if (BUILD_TESTING)
         target_compile_options(remote_store_tests PRIVATE -Wall -Wextra)
     endif()
 
+    # своя рабочая папка: другие тесты оставляют в общей папке csgo/gc/*.vt, а этот тест проверяет, что на диск ничего не пишется
+    set(REMOTE_STORE_TEST_WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/remote_store_test_workdir")
+    file(MAKE_DIRECTORY "${REMOTE_STORE_TEST_WORKING_DIRECTORY}/csgo/gc")
     add_test(NAME remote_store_tests COMMAND remote_store_tests)
+    set_tests_properties(remote_store_tests PROPERTIES
+        WORKING_DIRECTORY "${REMOTE_STORE_TEST_WORKING_DIRECTORY}")
 
     add_executable(rcon_server_tests
         config.cpp

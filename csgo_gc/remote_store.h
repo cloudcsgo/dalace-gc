@@ -2,6 +2,11 @@
 
 #include "keyvalue.h"
 
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
 // Файлы csgo/gc/*.vt (config.vt, inventory.vt, ban.vt, ...) хранятся не на диске, а на сайте.
 // Сайт отдаёт и принимает их по steam64 игрока (см. functions/api/gc-file.js на стороне сайта).
 //

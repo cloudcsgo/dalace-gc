@@ -4,7 +4,12 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdarg>
+#include <cstdint>
+#include <cstdio>
 #include <cstdlib>
+#include <functional>
+#include <string>
+#include <vector>
 #include <mutex>
 #include <thread>
 #include <unordered_map>
