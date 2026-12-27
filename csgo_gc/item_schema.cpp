@@ -366,12 +366,12 @@ ItemSchema::ItemSchema(bool loadFiles)
     if (GetConfig().BotNames())
     {
         std::vector<std::string> customNames;
-        if (FILE *file = fopen("csgo/gc/bot_names.vt", "rb"))
+        // читается через LoadFile: файл может лежать на сайте (см. remote_store.h)
+        if (std::istringstream file{ LoadFile("csgo/gc/bot_names.vt") }; !file.str().empty())
         {
-            char buffer[256];
-            while (fgets(buffer, sizeof(buffer), file))
+            std::string name;
+            while (std::getline(file, name))
             {
-                std::string name{ buffer };
                 while (!name.empty() && (name.back() == '\n' || name.back() == '\r' || name.back() == ' '))
                 {
                     name.pop_back();
@@ -381,7 +381,6 @@ ItemSchema::ItemSchema(bool loadFiles)
                     customNames.push_back(name);
                 }
             }
-            fclose(file);
         }
         GameSchemaPatch::ApplyBotNames(customNames, GetConfig().BotPersonalities());
     }

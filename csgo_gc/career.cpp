@@ -3,6 +3,8 @@
 #include "config.h"
 #include "item_schema.h"
 #include "item_utils.h"
+#include "keyvalue.h"
+#include "remote_store.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -555,7 +557,21 @@ void Career::Load()
     m_knifeTypes.clear();
     m_gloveTypes.clear();
 
-    std::ifstream file{ m_path };
+    // career.vt живёт на сайте, если включено хранение на сайте
+    std::istringstream remoteFile;
+    std::ifstream localFile;
+    std::istream *input = &localFile;
+    if (RemoteStore::IsRemotePath(m_path.c_str()))
+    {
+        remoteFile.str(LoadFile(m_path.c_str()));
+        input = &remoteFile;
+    }
+    else
+    {
+        localFile.open(m_path);
+    }
+
+    std::istream &file = *input;
     std::string line;
     while (std::getline(file, line))
     {
@@ -620,14 +636,8 @@ void Career::Load()
 
 bool Career::Save() const
 {
-    std::string tempPath = m_path + ".tmp";
+    std::ostringstream file;
     {
-        std::ofstream file{ tempPath, std::ios::trunc };
-        if (!file)
-        {
-            return false;
-        }
-
         for (const auto &[name, value] : m_stats)
         {
             file << "stat " << name << ' ' << value << '\n';
@@ -659,6 +669,27 @@ bool Career::Save() const
         }
 
         if (!file)
+        {
+            return false;
+        }
+    }
+
+    if (RemoteStore::IsRemotePath(m_path.c_str()))
+    {
+        return SaveFile(m_path.c_str(), file.str());
+    }
+
+    std::string tempPath = m_path + ".tmp";
+    {
+        std::ofstream out{ tempPath, std::ios::trunc };
+        if (!out)
+        {
+            return false;
+        }
+
+        const std::string text = file.str();
+        out.write(text.data(), static_cast<std::streamsize>(text.size()));
+        if (!out)
         {
             return false;
         }

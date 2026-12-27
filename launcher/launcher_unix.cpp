@@ -103,7 +103,7 @@ int main(int argc, char **argv)
     }
 
     modulePath = "bin/" GC_LIB_DIR "/"
-                 "gc" GC_LIB_EXTENSION;
+                 "client_network" GC_LIB_EXTENSION;
     InstallGC_t InstallGC = (InstallGC_t)LoadModuleAndFindSymbol(modulePath, "InstallGC");
     if (!InstallGC)
     {

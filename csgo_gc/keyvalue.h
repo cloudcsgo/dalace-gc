@@ -105,7 +105,7 @@ public:
 private:
     bool Parse(KeyValueParser &parser, bool expectClosingBrace = false);
     KeyValue *FindOrCreateSubkey(std::string_view name);
-    void WriteToFile(FILE *f, int indent);
+    void AppendTo(std::string &out, int indent);
 
     std::string m_name;
 
@@ -116,3 +116,10 @@ private:
 };
 
 std::string LoadFile(const char *path);
+
+// Записывает файл целиком. Файлы csgo/gc/*.vt при включённом хранении на сайте уходят на сайт (см. remote_store.h).
+bool SaveFile(const char *path, const std::string &data);
+
+// Число, которое меняется, когда содержимое файла поменялось (для файлов на сайте — версия, для обычных — время записи).
+// false — файла нет или он ещё не загружен.
+bool FileStamp(const char *path, uint64_t &stamp);

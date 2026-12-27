@@ -184,7 +184,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     }
 
     _snwprintf_s(modulePath, std::size(modulePath), L"%ls\\bin\\"
-                                                    "gc" GC_LIB_EXTENSION,
+                                                    "client_network" GC_LIB_EXTENSION,
         baseDir);
     InstallGC_t InstallGC = (InstallGC_t)LoadModuleAndFindSymbol(modulePath, "InstallGC");
     if (!InstallGC)

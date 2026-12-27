@@ -1,10 +1,12 @@
 #include "stdafx.h"
 #include "saved_item_shuffles.h"
+#include "remote_store.h"
 
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <deque>
 #include <limits>
 #include <mutex>
@@ -223,11 +225,29 @@ bool ShouldUseLocalStorage(uint32_t appId, const char *remotePath)
     return appId != OriginalAppId && PathsEqual(remotePath, RemotePath);
 }
 
+// файл хранится на сайте (см. remote_store.h), а не на диске
+bool UseRemote()
+{
+    return RemoteStore::IsRemotePath(LocalPath);
+}
+
+// содержимое файла с сайта; false — файла нет или он недоступен
+bool RemoteContents(std::string &contents)
+{
+    KeyValueFileResult result = RemoteStore::Read(LocalPath, contents);
+    return result == KeyValueFileResult::Success || result == KeyValueFileResult::Empty;
+}
+
 bool FileWrite(const void *data, uint32_t size)
 {
     if (!data || size > k_unMaxCloudFileChunkSize)
     {
         return false;
+    }
+
+    if (UseRemote())
+    {
+        return RemoteStore::Write(LocalPath, std::string{ static_cast<const char *>(data), size });
     }
 
     if (!EnsureDirectoryExists())
@@ -281,6 +301,19 @@ int32 FileRead(void *data, int32 size)
         return 0;
     }
 
+    if (UseRemote())
+    {
+        std::string contents;
+        if (!RemoteContents(contents))
+        {
+            return 0;
+        }
+
+        const size_t count = (std::min)(contents.size(), static_cast<size_t>(size));
+        memcpy(data, contents.data(), count);
+        return static_cast<int32>(count);
+    }
+
     errno = 0;
     FILE *file = fopen(LocalPath, "rb");
     if (!file)
@@ -312,6 +345,17 @@ bool FileForget()
 
 bool FileDelete()
 {
+    if (UseRemote())
+    {
+        // на сайте файл не удаляется, вместо этого записывается пустой список
+        std::string contents;
+        if (!RemoteContents(contents))
+        {
+            return false;
+        }
+        return RemoteStore::Write(LocalPath, "\"SavedItemShuffles\"\n{\n}\n");
+    }
+
     errno = 0;
     if (remove(LocalPath) == 0)
     {
@@ -327,6 +371,12 @@ bool FileDelete()
 
 bool FileExists()
 {
+    if (UseRemote())
+    {
+        std::string contents;
+        return RemoteContents(contents);
+    }
+
     errno = 0;
     FILE *file = fopen(LocalPath, "rb");
     if (!file)
@@ -354,6 +404,12 @@ bool FilePersisted()
 
 int32 GetFileSize()
 {
+    if (UseRemote())
+    {
+        std::string contents;
+        return RemoteContents(contents) ? static_cast<int32>(contents.size()) : 0;
+    }
+
     errno = 0;
     FILE *file = fopen(LocalPath, "rb");
     if (!file)
@@ -380,6 +436,14 @@ int32 GetFileSize()
 
 int64 GetFileTimestamp()
 {
+    if (UseRemote())
+    {
+        // у файла на сайте нет времени изменения на диске: отдаём стабильное значение (когда его впервые запросили)
+        static const int64 firstSeen = static_cast<int64>(std::time(nullptr));
+        std::string contents;
+        return RemoteContents(contents) ? firstSeen : 0;
+    }
+
 #ifdef _WIN32
     WIN32_FILE_ATTRIBUTE_DATA attributes{};
     if (!GetFileAttributesExA(LocalPath, GetFileExInfoStandard, &attributes))
@@ -470,6 +534,22 @@ SteamAPICall_t MakeReadCall(uint32 offset, uint32 size)
     if (size > k_unMaxCloudFileChunkSize)
     {
         readCall.result = k_EResultInvalidParam;
+    }
+    else if (UseRemote())
+    {
+        std::string contents;
+        KeyValueFileResult loaded = RemoteStore::Read(LocalPath, contents);
+        if (loaded == KeyValueFileResult::NotFound)
+        {
+            readCall.result = k_EResultFileNotFound;
+        }
+        else if (loaded == KeyValueFileResult::Success || loaded == KeyValueFileResult::Empty)
+        {
+            size_t begin = (std::min)(static_cast<size_t>(offset), contents.size());
+            size_t count = (std::min)(static_cast<size_t>(size), contents.size() - begin);
+            readCall.data.assign(contents.begin() + begin, contents.begin() + begin + count);
+            readCall.result = k_EResultOK;
+        }
     }
     else
     {

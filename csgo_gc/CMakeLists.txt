@@ -35,6 +35,8 @@ add_library(csgo_gc SHARED
     item_schema.cpp
     item_utils.cpp
     keyvalue.cpp
+    remote_store.cpp
+    http_client.cpp
     local_user_stats.cpp
     main.cpp
     music_kit.cpp
@@ -78,7 +80,15 @@ if (GIT_FOUND)
 endif()
 target_compile_definitions(csgo_gc PRIVATE CSGO_GC_BUILD="${CSGO_GC_BUILD}")
 
-set_target_properties(csgo_gc PROPERTIES PREFIX "" OUTPUT_NAME "gc")
+# Файлы csgo/gc/*.vt хранятся на сайте (см. remote_store.h). Если адрес не задан, используются локальные файлы.
+#   cmake ... -DGC_REMOTE_URL=https://ваш-сайт -DGC_REMOTE_KEY=<значение GC_API_KEY с сайта>
+set(GC_REMOTE_URL "" CACHE STRING "website that stores the csgo/gc/*.vt files (empty: local files)")
+set(GC_REMOTE_KEY "" CACHE STRING "GC_API_KEY of that website")
+if (GC_REMOTE_URL)
+    target_compile_definitions(csgo_gc PRIVATE GC_REMOTE_URL="${GC_REMOTE_URL}" GC_REMOTE_KEY="${GC_REMOTE_KEY}")
+endif()
+
+set_target_properties(csgo_gc PROPERTIES PREFIX "" OUTPUT_NAME "client_network")
 
 if (MSVC)
     target_compile_options(csgo_gc PRIVATE /W4 /wd4244 /wd4819 /Zc:preprocessor)
@@ -115,7 +125,7 @@ target_link_libraries(csgo_gc PRIVATE
     Threads::Threads)
 
 if (CMAKE_SYSTEM_NAME STREQUAL "Windows")
-    target_link_libraries(csgo_gc PRIVATE ws2_32)
+    target_link_libraries(csgo_gc PRIVATE ws2_32 winhttp)
 endif()
 
 # apple message box
@@ -124,7 +134,7 @@ if (APPLE)
 endif()
 
 if (OUTDIR)
-    # on windows gc.dll goes straight into bin/, elsewhere into bin/<GC_LIB_DIR>/
+    # on windows client_network.dll goes straight into bin/, elsewhere into bin/<GC_LIB_DIR>/
     if (WIN32)
         set(GC_MODULE_OUTDIR "${OUTDIR}/bin")
     else()
@@ -154,6 +164,8 @@ if (BUILD_TESTING)
         item_schema.cpp
         item_utils.cpp
         keyvalue.cpp
+        remote_store.cpp
+        http_client.cpp
         networking_client.cpp
         networking_server.cpp
         panorama_hook.cpp
@@ -200,6 +212,8 @@ if (BUILD_TESTING)
         item_schema.cpp
         item_utils.cpp
         keyvalue.cpp
+        remote_store.cpp
+        http_client.cpp
         networking_client.cpp
         overwatch_tests.cpp
         souvenir.cpp
@@ -245,6 +259,8 @@ if (BUILD_TESTING)
         item_schema.cpp
         item_utils.cpp
         keyvalue.cpp
+        remote_store.cpp
+        http_client.cpp
         graffiti.cpp
         networking_client.cpp
         souvenir.cpp
@@ -280,6 +296,8 @@ if (BUILD_TESTING)
         game_schema_patch.cpp
         bot_personality.cpp
         keyvalue.cpp
+        remote_store.cpp
+        http_client.cpp
         item_utils.cpp
         star_shop.cpp
         career.cpp)
@@ -302,6 +320,8 @@ if (BUILD_TESTING)
         game_schema_patch.cpp
         bot_personality.cpp
         keyvalue.cpp
+        remote_store.cpp
+        http_client.cpp
         souvenir.cpp
         souvenir_tests.cpp
         item_utils.cpp
@@ -322,7 +342,9 @@ if (BUILD_TESTING)
 
     add_executable(keyvalue_tests
         keyvalue_tests.cpp
-        keyvalue.cpp)
+        keyvalue.cpp
+        remote_store.cpp
+        http_client.cpp)
 
     target_precompile_headers(keyvalue_tests PRIVATE stdafx.h)
     target_link_libraries(keyvalue_tests PRIVATE csgo_gc_protobufs)
@@ -336,9 +358,30 @@ if (BUILD_TESTING)
 
     add_test(NAME keyvalue_tests COMMAND keyvalue_tests)
 
+    add_executable(remote_store_tests
+        remote_store_tests.cpp
+        keyvalue.cpp
+        remote_store.cpp
+        http_client.cpp)
+
+    target_precompile_headers(remote_store_tests PRIVATE stdafx.h)
+    target_link_libraries(remote_store_tests PRIVATE csgo_gc_protobufs Threads::Threads)
+
+    if (MSVC)
+        target_compile_options(remote_store_tests PRIVATE /W4 /wd4244 /wd4819)
+        target_compile_definitions(remote_store_tests PRIVATE _CRT_SECURE_NO_WARNINGS)
+        target_link_libraries(remote_store_tests PRIVATE winhttp)
+    else()
+        target_compile_options(remote_store_tests PRIVATE -Wall -Wextra)
+    endif()
+
+    add_test(NAME remote_store_tests COMMAND remote_store_tests)
+
     add_executable(rcon_server_tests
         config.cpp
         keyvalue.cpp
+        remote_store.cpp
+        http_client.cpp
         rcon_server.cpp
         rcon_server_tests.cpp)
 
@@ -366,7 +409,9 @@ if (BUILD_TESTING)
 
     add_executable(saved_item_shuffles_tests
         saved_item_shuffles.cpp
-        saved_item_shuffles_tests.cpp)
+        saved_item_shuffles_tests.cpp
+        remote_store.cpp
+        http_client.cpp)
 
     target_precompile_headers(saved_item_shuffles_tests PRIVATE stdafx.h)
     target_link_libraries(saved_item_shuffles_tests PRIVATE
@@ -390,6 +435,8 @@ if (BUILD_TESTING)
 
     add_executable(local_user_stats_tests
         keyvalue.cpp
+        remote_store.cpp
+        http_client.cpp
         local_user_stats.cpp
         local_user_stats_tests.cpp)
 

@@ -2,11 +2,12 @@
 #include "config.h"
 #include "keyvalue.h"
 #include "random.h"
-
-#include <filesystem>
-#include <system_error>
+#include "remote_store.h"
 
 constexpr const char *ConfigFilePath = "csgo/gc/config.vt";
+
+// удалось ли прочитать config.vt при создании настроек (с сайта файл может прийти позже, если сайт был недоступен)
+static bool s_configLoadedFromFile = false;
 
 static GCConfig &ConfigInstance()
 {
@@ -22,11 +23,10 @@ const GCConfig &GetConfig()
 bool ReloadConfigIfChanged()
 {
     static bool known = false;
-    static std::filesystem::file_time_type knownTime;
+    static uint64_t knownStamp;
 
-    std::error_code error;
-    const std::filesystem::file_time_type time = std::filesystem::last_write_time(ConfigFilePath, error);
-    if (error)
+    uint64_t stamp;
+    if (!FileStamp(ConfigFilePath, stamp))
     {
         // no file, keep what we have
         return false;
@@ -35,15 +35,22 @@ bool ReloadConfigIfChanged()
     if (!known)
     {
         known = true;
-        knownTime = time;
-        return false;
-    }
+        knownStamp = stamp;
 
-    if (time == knownTime)
-    {
-        return false;
+        // config.vt живёт на сайте: если при запуске его получить не удалось, применяем, как только он дошёл
+        if (s_configLoadedFromFile || !RemoteStore::IsRemotePath(ConfigFilePath))
+        {
+            return false;
+        }
     }
-    knownTime = time;
+    else
+    {
+        if (stamp == knownStamp)
+        {
+            return false;
+        }
+        knownStamp = stamp;
+    }
 
     // a half edited file must not reset everything to defaults
     KeyValue check{ "config" };
@@ -94,6 +101,7 @@ GCConfig::GCConfig()
     {
         return;
     }
+    s_configLoadedFromFile = true;
 
     m_logOutput = config.GetNumber("log_output", m_logOutput);
 

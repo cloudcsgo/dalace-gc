@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "local_user_stats.h"
 #include "keyvalue.h"
+#include "remote_store.h"
 
 #include <bit>
 #include <cerrno>
@@ -270,7 +271,8 @@ bool Store::Save(std::vector<std::string> &storedAchievements)
         return false;
     }
 
-    if (!EnsureParentDirectoryExists(m_path))
+    // файл на сайте: папка на диске не нужна
+    if (!RemoteStore::IsRemotePath(m_path.c_str()) && !EnsureParentDirectoryExists(m_path))
     {
         return false;
     }

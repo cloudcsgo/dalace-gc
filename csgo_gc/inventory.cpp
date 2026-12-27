@@ -7,6 +7,7 @@
 #include "item_utils.h"
 #include "keyvalue.h"
 #include "random.h"
+#include "remote_store.h"
 #include "souvenir.h"
 #include "gold_patterns.h"
 
@@ -149,6 +150,12 @@ Inventory::Inventory(uint64_t steamId)
 {
     ReadFromFile();
     RememberFileTime();
+
+    // файл на сайте ещё не создан: создаём его сразу, чтобы он появился в проводнике админа
+    if (m_saveEnabled && !m_fileTimeKnown && RemoteStore::IsRemotePath(InventoryFilePath))
+    {
+        WriteToFile();
+    }
 }
 
 Inventory::~Inventory()
@@ -823,32 +830,36 @@ bool Inventory::WriteToFile() const
 
 void Inventory::RememberFileTime() const
 {
-    std::error_code error;
-    m_fileTime = std::filesystem::last_write_time(InventoryFilePath, error);
-    m_fileTimeKnown = !error;
+    m_fileTimeKnown = FileStamp(InventoryFilePath, m_fileStamp);
 }
 
 bool Inventory::ReloadIfFileChanged(FileReload &reload)
 {
-    std::error_code error;
-    const std::filesystem::file_time_type time = std::filesystem::last_write_time(InventoryFilePath, error);
-    if (error)
+    uint64_t stamp;
+    if (!FileStamp(InventoryFilePath, stamp))
     {
         return false;
     }
 
     if (!m_fileTimeKnown)
     {
-        m_fileTime = time;
+        m_fileStamp = stamp;
         m_fileTimeKnown = true;
-        return false;
-    }
 
-    if (time == m_fileTime)
-    {
-        return false;
+        // inventory.vt живёт на сайте: если при запуске его получить не удалось, загружаем, как только он дошёл
+        if (m_saveEnabled || !RemoteStore::IsRemotePath(InventoryFilePath))
+        {
+            return false;
+        }
     }
-    m_fileTime = time;
+    else
+    {
+        if (stamp == m_fileStamp)
+        {
+            return false;
+        }
+        m_fileStamp = stamp;
+    }
 
     // a half edited file is left alone, it gets another try when it is saved again
     {

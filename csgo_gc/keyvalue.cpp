@@ -1,7 +1,10 @@
 #include "stdafx.h"
 #include "keyvalue.h"
+#include "remote_store.h"
 #include <cerrno>
 #include <cstdio>
+#include <filesystem>
+#include <system_error>
 
 #if defined(_WIN32)
 #include <io.h>
@@ -132,6 +135,12 @@ private:
 
 std::string LoadFile(const char *path)
 {
+    if (RemoteStore::IsRemotePath(path))
+    {
+        std::string content;
+        return RemoteStore::Read(path, content) == KeyValueFileResult::Success ? content : std::string{};
+    }
+
     FILE *f = fopen(path, "rb");
     if (!f)
     {
@@ -158,6 +167,11 @@ std::string LoadFile(const char *path)
 
 static KeyValueFileResult LoadKeyValueFile(const char *path, std::string &buffer)
 {
+    if (RemoteStore::IsRemotePath(path))
+    {
+        return RemoteStore::Read(path, buffer);
+    }
+
     errno = 0;
     FILE *f = fopen(path, "rb");
     if (!f)
@@ -236,6 +250,19 @@ KeyValueFileResult KeyValue::ParseFromFileDetailed(const char *path)
 
 bool KeyValue::WriteToFile(const char *path)
 {
+    std::string text;
+    AppendTo(text, 0);
+    return SaveFile(path, text);
+}
+
+bool SaveFile(const char *path, const std::string &data)
+{
+    if (RemoteStore::IsRemotePath(path))
+    {
+        // файл хранится на сайте: сюда попадает в память, отправка идёт в фоне
+        return RemoteStore::Write(path, data);
+    }
+
     std::string temporaryPath = path;
     temporaryPath.append(".tmp.");
 #if defined(_WIN32)
@@ -253,9 +280,8 @@ bool KeyValue::WriteToFile(const char *path)
         return false;
     }
 
-    WriteToFile(f, 0);
-
-    bool writeSucceeded = !ferror(f) && fflush(f) == 0;
+    bool writeSucceeded = data.empty() || fwrite(data.data(), 1, data.size(), f) == data.size();
+    writeSucceeded = writeSucceeded && !ferror(f) && fflush(f) == 0;
 #if defined(_WIN32)
     if (writeSucceeded)
     {
@@ -287,6 +313,24 @@ bool KeyValue::WriteToFile(const char *path)
     }
 
     return replaced;
+}
+
+bool FileStamp(const char *path, uint64_t &stamp)
+{
+    if (RemoteStore::IsRemotePath(path))
+    {
+        return RemoteStore::Stamp(path, stamp);
+    }
+
+    std::error_code error;
+    const std::filesystem::file_time_type time = std::filesystem::last_write_time(path, error);
+    if (error)
+    {
+        return false;
+    }
+
+    stamp = static_cast<uint64_t>(time.time_since_epoch().count());
+    return true;
 }
 
 static void BinaryWriteCommand(std::string &buffer, BinaryCommand cmd)
@@ -405,18 +449,18 @@ KeyValue *KeyValue::FindOrCreateSubkey(std::string_view name)
     return &m_subkeys.emplace_back(name);
 }
 
-void KeyValue::WriteToFile(FILE *f, int indent)
+void KeyValue::AppendTo(std::string &out, int indent)
 {
     if (indent)
     {
-        fputs("\n", f);
+        out.append("\n");
 
         for (int i = 0; i < indent - 1; i++)
         {
-            fputs("\t", f);
+            out.append("\t");
         }
 
-        fputs("{\n", f);
+        out.append("{\n");
     }
 
     for (KeyValue &subkey : m_subkeys)
@@ -428,17 +472,17 @@ void KeyValue::WriteToFile(FILE *f, int indent)
 
         for (int i = 0; i < indent; i++)
         {
-            fputs("\t", f);
+            out.append("\t");
         }
 
         if (subkey.m_string.size())
         {
-            fprintf(f, "\"%s\"\t\t\"%s\"\n", subkey.m_name.c_str(), subkey.m_string.c_str());
+            out.append("\"").append(subkey.m_name).append("\"\t\t\"").append(subkey.m_string).append("\"\n");
         }
         else
         {
-            fprintf(f, "\"%s\"", subkey.m_name.c_str());
-            subkey.WriteToFile(f, indent + 1);
+            out.append("\"").append(subkey.m_name).append("\"");
+            subkey.AppendTo(out, indent + 1);
         }
     }
 
@@ -446,10 +490,10 @@ void KeyValue::WriteToFile(FILE *f, int indent)
     {
         for (int i = 0; i < indent - 1; i++)
         {
-            fputs("	", f);
+            out.append("\t");
         }
 
-        fputs("}\n", f);
+        out.append("}\n");
     }
 }
 

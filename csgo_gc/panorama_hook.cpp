@@ -2710,6 +2710,20 @@ void PanoramaHook::Tick()
         }
 
         std::string script = "CsgoGcEom = " + json + ";";
+
+        // Звание на табло запоминается в скрипте при его загрузке и дальше не менялось: после победы (новое звание,
+        // десятая победа) табло показывало старое значение, часто пустое. Обновляем его тем, что сейчас у игрока.
+        {
+            const int comp = g_rankCompetitive.load();
+            const int wing = g_rankWingman.load();
+            const int botComp = g_botRankCompetitive.load() >= 0 ? g_botRankCompetitive.load() : comp;
+            const int botWing = g_botRankWingman.load() >= 0 ? g_botRankWingman.load() : wing;
+            script += "try{if(typeof CsgoGcRanks==='object'&&CsgoGcRanks){CsgoGcRanks.comp=" + std::to_string(comp)
+                + ";CsgoGcRanks.wing=" + std::to_string(wing) + ";CsgoGcRanks.level=" + std::to_string(g_playerLevel.load())
+                + ";CsgoGcRanks.botComp=" + std::to_string(botComp) + ";CsgoGcRanks.botWing=" + std::to_string(botWing)
+                + ";}}catch(e){}";
+        }
+
         if (json.find("\"rank_change\"") != std::string::npos)
         {
             script += RankBannerScript();

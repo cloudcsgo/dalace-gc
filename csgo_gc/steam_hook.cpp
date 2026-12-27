@@ -18,6 +18,7 @@
 #include "local_user_stats.h"
 #include "platform.h"
 #include "rcon_server.h"
+#include "remote_store.h"
 #include "saved_item_shuffles.h"
 #include "tradeup_hook.h"
 #include "server_hook.h"
@@ -1170,8 +1171,10 @@ public:
         else
         {
             assert(!s_clientGC);
+            const uint64_t steamId = GetUserSteamId(pipe, user);
+            RemoteStore::SetSteamId(steamId); // как правило тот же аккаунт, что уже известен из InstallGC
             s_clientGC = new GCWrapper<ClientGC, NetworkingClient>{
-                GetSteamNetworkingMessages(pipe, user), pipe, user, GetUserSteamId(pipe, user) };
+                GetSteamNetworkingMessages(pipe, user), pipe, user, steamId };
             s_rconServer.RegisterClient(&s_clientGC->m_gc);
         }
     }
@@ -1193,6 +1196,7 @@ public:
             s_rconServer.UnregisterClient(&s_clientGC->m_gc);
             delete s_clientGC;
             s_clientGC = nullptr;
+            RemoteStore::Flush(5000); // отправляем на сайт то, что записали при закрытии (инвентарь и др.)
             s_pendingMicroTransactionAuthorization.reset();
         }
     }

@@ -395,7 +395,7 @@ private:
     std::set<uint64_t> m_eventFavorites;
     bool m_saveEnabled{ true };
     void RememberFileTime() const;
-    mutable std::filesystem::file_time_type m_fileTime{};
+    mutable uint64_t m_fileStamp{};
     mutable bool m_fileTimeKnown{ false };
     uint32_t m_goldlessCases{};
 };

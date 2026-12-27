@@ -9,6 +9,7 @@
 #include "keyvalue.h"
 #include "music_kit.h"
 #include "networking_shared.h"
+#include "remote_store.h"
 
 #include <cerrno>
 #include <cmath>
@@ -2527,6 +2528,16 @@ void ClientGC::SaveRuleBan() const
 {
     if (!m_ruleBanUntil)
     {
+        if (RemoteStore::IsRemotePath(RuleBanFilePath))
+        {
+            // на сайте файл не удаляется: записываем «бана нет»
+            KeyValue cleared{ "ban" };
+            cleared.AddNumber("until", static_cast<int64_t>(0));
+            cleared.AddNumber("reason", m_ruleBanReason ? m_ruleBanReason : 1u);
+            cleared.WriteToFile(RuleBanFilePath);
+            return;
+        }
+
         remove(RuleBanFilePath);
         return;
     }
@@ -2717,6 +2728,16 @@ void ClientGC::LiveReloadTick()
         return;
     }
     m_lastReloadCheck = now;
+
+    // сообщения хранилища на сайте (из фонового потока печатать нельзя, поэтому они копятся здесь)
+    {
+        std::vector<std::string> remoteMessages;
+        RemoteStore::DrainLog(remoteMessages);
+        for (const std::string &message : remoteMessages)
+        {
+            Platform::Print("%s", message.c_str());
+        }
+    }
 
     uint32_t banReason = 0;
     BanSecondsRemaining(banReason); // keeps g_activeBanSeconds current
@@ -3276,27 +3297,45 @@ void ClientGC::LocalPlayerMatchEnd(const LocalMatchResult &result)
     uint32_t skillOld = 0;
     uint32_t skillNew = 0;
 
+    // the mode decides which win count it goes to. classic: casual 0, competitive 1, wingman 2 (scrim 2v2),
+    // 5v5 scrim counts as competitive; free for all is Danger Zone
+    const char *stat = "wins_casual";
+    if (result.gameType == GameTypes::GameTypeClassic)
+    {
+        if (result.gameMode == GameTypes::ClassicCompetitive || result.gameMode == GameTypes::ClassicScrimComp5v5)
+        {
+            stat = "wins_competitive";
+        }
+        else if (result.gameMode == GameTypes::ClassicScrimComp2v2)
+        {
+            stat = "wins_wingman";
+        }
+    }
+    else if (result.gameType == GameTypes::GameTypeFreeForAll)
+    {
+        stat = "wins_dangerzone";
+    }
+
+    // Показываем игроку звание на экране конца матча всегда, а не только когда включена система рангов.
+    // Раньше без неё (или без прайма, или при ничьей) данных о звании не было, игра подставляла свои пустые,
+    // и звание пропадало сразу после матча. Здесь заполняем «звание не изменилось».
+    const bool skillMode = !strcmp(stat, "wins_competitive") || !strcmp(stat, "wins_wingman");
+    const auto showCurrentSkill = [&]
+    {
+        const bool competitive = !strcmp(stat, "wins_competitive");
+        const bool system = GetConfig().RankSystem().enabled;
+        const uint32_t rank = !GetConfig().PrimeStatus() ? 0
+            : system ? RankFor(competitive ? "points_competitive" : "points_wingman", 18)
+                     : static_cast<uint32_t>(competitive ? GetConfig().CompetitiveRank() : GetConfig().WingmanRank());
+        showSkill = true;
+        skillOld = rank;
+        skillNew = rank;
+        skillWins = competitive ? GetConfig().CompetitiveWins() + WinsFor("wins_competitive")
+                                : GetConfig().WingmanWins() + WinsFor("wins_wingman");
+    };
+
     if (result.outcome != 0)
     {
-        // the mode decides which win count it goes to. classic: casual 0, competitive 1, wingman 2 (scrim 2v2),
-        // 5v5 scrim counts as competitive; free for all is Danger Zone
-        const char *stat = "wins_casual";
-        if (result.gameType == GameTypes::GameTypeClassic)
-        {
-            if (result.gameMode == GameTypes::ClassicCompetitive || result.gameMode == GameTypes::ClassicScrimComp5v5)
-            {
-                stat = "wins_competitive";
-            }
-            else if (result.gameMode == GameTypes::ClassicScrimComp2v2)
-            {
-                stat = "wins_wingman";
-            }
-        }
-        else if (result.gameType == GameTypes::GameTypeFreeForAll)
-        {
-            stat = "wins_dangerzone";
-        }
-
         std::string text;
         if (result.outcome > 0)
         {
@@ -3336,11 +3375,21 @@ void ClientGC::LocalPlayerMatchEnd(const LocalMatchResult &result)
             }
         }
 
+        if (!showSkill && skillMode)
+        {
+            showCurrentSkill();
+        }
+
         if (!text.empty())
         {
             SendStarsMessage(text);
         }
         SendRankUpdate();
+    }
+    else if (skillMode)
+    {
+        // ничья: звание то же самое
+        showCurrentSkill();
     }
 
     LocalPlayerStars(StarShop::Reason::MatchComplete);
