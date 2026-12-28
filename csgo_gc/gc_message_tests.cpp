@@ -25,8 +25,14 @@ namespace Platform
 
 static std::atomic<uint32_t> g_printCount{};
 
-void Print(const char *, ...)
+void Print(const char *format, ...)
 {
+    // the fake matchmaking logs when a search starts and stops on purpose, these lines are not errors
+    if (format && strncmp(format, "FakeMM:", 7) == 0)
+    {
+        return;
+    }
+
     g_printCount.fetch_add(1, std::memory_order_relaxed);
 }
 
@@ -508,11 +514,10 @@ static bool PlayerProfileRequestsReturnMinimalProfiles()
 
 static bool InventoryPersistenceProtectsFiles()
 {
-    constexpr const char *InventoryDirectory = "csgo_gc";
-    constexpr const char *InventoryPath = "csgo_gc/inventory.txt";
+    constexpr const char *InventoryPath = "csgo/gc/inventory.vt";
     constexpr std::string_view MalformedInventory{ "\"items\"\n{\n\"2\"\n{\n" };
 
-    if (!TestFilesystem::MakeDirectory(InventoryDirectory))
+    if (!TestFilesystem::MakeGcDirectory())
     {
         return false;
     }
@@ -547,7 +552,7 @@ static bool InventoryPersistenceProtectsFiles()
         && savedInventory.GetNumber<int>("format_version") == 1;
 
     TestFilesystem::RemoveFile(InventoryPath);
-    TestFilesystem::RemoveDirectory(InventoryDirectory);
+    TestFilesystem::RemoveGcDirectory();
     return preserved && validEmptyInventory;
 }
 
@@ -558,10 +563,10 @@ static bool StatsSubscriptionDuplicatesKeepNewest()
     constexpr uint64_t OldSubscriptionId = (uint64_t{ 3 } << 32) | AccountId;
     constexpr uint64_t NewSubscriptionId = (uint64_t{ 9 } << 32) | AccountId;
     constexpr uint64_t OtherItemId = (uint64_t{ 6 } << 32) | AccountId;
-    constexpr const char *InventoryPath = "csgo_gc/inventory.txt";
+    constexpr const char *InventoryPath = "csgo/gc/inventory.vt";
 
     TestFilesystem::RemoveFile(InventoryPath);
-    if (!TestFilesystem::MakeDirectory("csgo_gc"))
+    if (!TestFilesystem::MakeGcDirectory())
     {
         return false;
     }
@@ -580,7 +585,7 @@ static bool StatsSubscriptionDuplicatesKeepNewest()
     if (!inventoryKey.WriteToFile(InventoryPath))
     {
         TestFilesystem::RemoveFile(InventoryPath);
-        TestFilesystem::RemoveDirectory("csgo_gc");
+        TestFilesystem::RemoveGcDirectory();
         return false;
     }
 
@@ -620,7 +625,7 @@ static bool StatsSubscriptionDuplicatesKeepNewest()
     }
 
     TestFilesystem::RemoveFile(InventoryPath);
-    TestFilesystem::RemoveDirectory("csgo_gc");
+    TestFilesystem::RemoveGcDirectory();
     return valid;
 }
 
@@ -713,7 +718,7 @@ static std::unordered_map<uint64_t, uint32_t> SnapshotDefaultEquips(Inventory &i
 
 static bool WriteLoadoutFixture()
 {
-    if (!TestFilesystem::MakeDirectory("csgo_gc"))
+    if (!TestFilesystem::MakeGcDirectory())
     {
         return false;
     }
@@ -746,7 +751,7 @@ static bool WriteLoadoutFixture()
     KeyValue &otherDefaultEquip = defaultEquips.AddSubkey("11");
     otherDefaultEquip.AddNumber("class_id", 2);
     otherDefaultEquip.AddNumber("slot_id", 6);
-    return inventory.WriteToFile("csgo_gc/inventory.txt");
+    return inventory.WriteToFile("csgo/gc/inventory.vt");
 }
 
 static bool LoadoutStateTransitionsPreserveClassesAndSwapSlots()
@@ -757,7 +762,7 @@ static bool LoadoutStateTransitionsPreserveClassesAndSwapSlots()
     constexpr uint64_t Item3 = (uint64_t{ 3 } << 32) | (SteamId & UINT32_MAX);
     constexpr uint64_t DefaultItem = ItemIdDefaultItemMask | 9;
 
-    TestFilesystem::RemoveFile("csgo_gc/inventory.txt");
+    TestFilesystem::RemoveFile("csgo/gc/inventory.vt");
     if (!WriteLoadoutFixture())
     {
         return false;
@@ -830,16 +835,16 @@ static bool LoadoutStateTransitionsPreserveClassesAndSwapSlots()
             && clientDefaultEquips == SnapshotDefaultEquips(inventory);
     }
 
-    TestFilesystem::RemoveFile("csgo_gc/inventory.txt");
-    TestFilesystem::RemoveDirectory("csgo_gc");
+    TestFilesystem::RemoveFile("csgo/gc/inventory.vt");
+    TestFilesystem::RemoveGcDirectory();
     return valid;
 }
 
 static bool SOCacheVersionNegotiationAndRefresh()
 {
     constexpr uint64_t SteamId = 76561197960265729ull;
-    TestFilesystem::RemoveFile("csgo_gc/inventory.txt");
-    if (!TestFilesystem::MakeDirectory("csgo_gc"))
+    TestFilesystem::RemoveFile("csgo/gc/inventory.vt");
+    if (!TestFilesystem::MakeGcDirectory())
     {
         return false;
     }
@@ -879,7 +884,7 @@ static bool SOCacheVersionNegotiationAndRefresh()
                     CSOEconGameAccountClient account;
                     foundAccount = account.ParseFromString(type.object_data(0));
                     valid &= foundAccount && !account.has_elevated_timestamp();
-                    // no config.txt is present in the test environment, so the
+                    // no config.vt is present in the test environment, so the
                     // default frozen prime state must be reported
                     valid &= foundAccount && account.elevated_state() == ElevatedStatePrime;
                 }
@@ -932,21 +937,21 @@ static bool SOCacheVersionNegotiationAndRefresh()
             && refreshed.owner_soid().id() == SteamId;
     }
 
-    TestFilesystem::RemoveFile("csgo_gc/inventory.txt");
-    TestFilesystem::RemoveDirectory("csgo_gc");
+    TestFilesystem::RemoveFile("csgo/gc/inventory.vt");
+    TestFilesystem::RemoveGcDirectory();
     return valid;
 }
 
 static void RemoveCustomizationFixtures()
 {
-    TestFilesystem::RemoveFile("csgo_gc/inventory.txt");
-    TestFilesystem::RemoveFile("csgo_gc/unusual_loot_lists.txt");
-    TestFilesystem::RemoveFile("csgo_gc/gc_loot_lists.txt");
+    TestFilesystem::RemoveFile("csgo/gc/inventory.vt");
+    TestFilesystem::RemoveFile("csgo/gc/unusual_loot_lists.vt");
+    TestFilesystem::RemoveFile("csgo/gc/gc_loot_lists.vt");
     TestFilesystem::RemoveFile("csgo/scripts/items/items_game.txt");
     TestFilesystem::RemoveDirectory("csgo/scripts/items");
     TestFilesystem::RemoveDirectory("csgo/scripts");
     TestFilesystem::RemoveDirectory("csgo");
-    TestFilesystem::RemoveDirectory("csgo_gc");
+    TestFilesystem::RemoveGcDirectory();
 }
 
 static bool WriteCustomizationFixtures()
@@ -954,7 +959,7 @@ static bool WriteCustomizationFixtures()
     if (!TestFilesystem::MakeDirectory("csgo")
         || !TestFilesystem::MakeDirectory("csgo/scripts")
         || !TestFilesystem::MakeDirectory("csgo/scripts/items")
-        || !TestFilesystem::MakeDirectory("csgo_gc"))
+        || !TestFilesystem::MakeGcDirectory())
     {
         return false;
     }
@@ -1014,9 +1019,9 @@ static bool WriteCustomizationFixtures()
     KeyValue unusualLootLists{ "unusual_loot_lists" };
     KeyValue gcLootLists{ "gc_loot_lists" };
     return schema.WriteToFile("csgo/scripts/items/items_game.txt")
-        && inventory.WriteToFile("csgo_gc/inventory.txt")
-        && unusualLootLists.WriteToFile("csgo_gc/unusual_loot_lists.txt")
-        && gcLootLists.WriteToFile("csgo_gc/gc_loot_lists.txt");
+        && inventory.WriteToFile("csgo/gc/inventory.vt")
+        && unusualLootLists.WriteToFile("csgo/gc/unusual_loot_lists.vt")
+        && gcLootLists.WriteToFile("csgo/gc/gc_loot_lists.vt");
 }
 
 static bool ParseItemObject(const CMsgSOSingleObject &object, CSOEconItem &item)
@@ -1201,14 +1206,14 @@ static bool BaseItemCustomizationsPreserveRemainingState()
 
 static void RemoveStatTrakFixtures()
 {
-    TestFilesystem::RemoveFile("csgo_gc/inventory.txt");
-    TestFilesystem::RemoveFile("csgo_gc/unusual_loot_lists.txt");
-    TestFilesystem::RemoveFile("csgo_gc/gc_loot_lists.txt");
+    TestFilesystem::RemoveFile("csgo/gc/inventory.vt");
+    TestFilesystem::RemoveFile("csgo/gc/unusual_loot_lists.vt");
+    TestFilesystem::RemoveFile("csgo/gc/gc_loot_lists.vt");
     TestFilesystem::RemoveFile("csgo/scripts/items/items_game.txt");
     TestFilesystem::RemoveDirectory("csgo/scripts/items");
     TestFilesystem::RemoveDirectory("csgo/scripts");
     TestFilesystem::RemoveDirectory("csgo");
-    TestFilesystem::RemoveDirectory("csgo_gc");
+    TestFilesystem::RemoveGcDirectory();
 }
 
 static bool WriteStatTrakFixtures()
@@ -1216,7 +1221,7 @@ static bool WriteStatTrakFixtures()
     if (!TestFilesystem::MakeDirectory("csgo")
         || !TestFilesystem::MakeDirectory("csgo/scripts")
         || !TestFilesystem::MakeDirectory("csgo/scripts/items")
-        || !TestFilesystem::MakeDirectory("csgo_gc"))
+        || !TestFilesystem::MakeGcDirectory())
     {
         return false;
     }
@@ -1280,9 +1285,9 @@ static bool WriteStatTrakFixtures()
     KeyValue unusualLootLists{ "unusual_loot_lists" };
     KeyValue gcLootLists{ "gc_loot_lists" };
     return schema.WriteToFile("csgo/scripts/items/items_game.txt")
-        && inventory.WriteToFile("csgo_gc/inventory.txt")
-        && unusualLootLists.WriteToFile("csgo_gc/unusual_loot_lists.txt")
-        && gcLootLists.WriteToFile("csgo_gc/gc_loot_lists.txt");
+        && inventory.WriteToFile("csgo/gc/inventory.vt")
+        && unusualLootLists.WriteToFile("csgo/gc/unusual_loot_lists.vt")
+        && gcLootLists.WriteToFile("csgo/gc/gc_loot_lists.vt");
 }
 
 static bool StatTrakSwapToolTwoPackCreatesTwoTools()
@@ -1477,7 +1482,7 @@ static bool WriteStoreFixtures()
     if (!TestFilesystem::MakeDirectory("csgo")
         || !TestFilesystem::MakeDirectory("csgo/scripts")
         || !TestFilesystem::MakeDirectory("csgo/scripts/items")
-        || !TestFilesystem::MakeDirectory("csgo_gc"))
+        || !TestFilesystem::MakeGcDirectory())
     {
         return false;
     }
@@ -1533,20 +1538,20 @@ static bool WriteStoreFixtures()
     couponPrices.AddNumber("CNY", 888);
 
     return schema.WriteToFile("csgo/scripts/items/items_game.txt")
-        && unusualLootLists.WriteToFile("csgo_gc/unusual_loot_lists.txt")
-        && priceSheet.WriteToFile("csgo_gc/price_sheet.txt");
+        && unusualLootLists.WriteToFile("csgo/gc/unusual_loot_lists.vt")
+        && priceSheet.WriteToFile("csgo/gc/price_sheet.vt");
 }
 
 static void RemoveStoreFixtures()
 {
-    TestFilesystem::RemoveFile("csgo_gc/inventory.txt");
-    TestFilesystem::RemoveFile("csgo_gc/unusual_loot_lists.txt");
-    TestFilesystem::RemoveFile("csgo_gc/price_sheet.txt");
+    TestFilesystem::RemoveFile("csgo/gc/inventory.vt");
+    TestFilesystem::RemoveFile("csgo/gc/unusual_loot_lists.vt");
+    TestFilesystem::RemoveFile("csgo/gc/price_sheet.vt");
     TestFilesystem::RemoveFile("csgo/scripts/items/items_game.txt");
     TestFilesystem::RemoveDirectory("csgo/scripts/items");
     TestFilesystem::RemoveDirectory("csgo/scripts");
     TestFilesystem::RemoveDirectory("csgo");
-    TestFilesystem::RemoveDirectory("csgo_gc");
+    TestFilesystem::RemoveGcDirectory();
 }
 
 static bool StorePurchasesFinalizeTransactionally()
@@ -2057,7 +2062,7 @@ static bool StatsSubscriptionPurchasesRejectDuplicates()
 
     KeyValue persisted{ "inventory" };
     valid &= subscriptionItemId
-        && persisted.ParseFromFile("csgo_gc/inventory.txt");
+        && persisted.ParseFromFile("csgo/gc/inventory.vt");
     if (valid)
     {
         const KeyValue *items = persisted.GetSubkey("items");
@@ -2137,7 +2142,7 @@ static bool StatsSubscriptionPurchasesRejectDuplicates()
     }
 
     KeyValue afterDelete{ "inventory" };
-    valid &= afterDelete.ParseFromFile("csgo_gc/inventory.txt")
+    valid &= afterDelete.ParseFromFile("csgo/gc/inventory.vt")
         && !afterDelete.GetSubkey("stats_subscription");
     if (valid)
     {
@@ -2158,14 +2163,14 @@ static bool StatsSubscriptionPurchasesRejectDuplicates()
 
 static void RemovePrestigeFixtures()
 {
-    TestFilesystem::RemoveFile("csgo_gc/inventory.txt");
-    TestFilesystem::RemoveFile("csgo_gc/unusual_loot_lists.txt");
+    TestFilesystem::RemoveFile("csgo/gc/inventory.vt");
+    TestFilesystem::RemoveFile("csgo/gc/unusual_loot_lists.vt");
     TestFilesystem::RemoveFile("csgo/scripts/items/items_game.txt");
     TestFilesystem::RemoveFile("csgo/steam.inf");
     TestFilesystem::RemoveDirectory("csgo/scripts/items");
     TestFilesystem::RemoveDirectory("csgo/scripts");
     TestFilesystem::RemoveDirectory("csgo");
-    TestFilesystem::RemoveDirectory("csgo_gc");
+    TestFilesystem::RemoveGcDirectory();
 }
 
 static bool WriteTextFile(const char *path, std::string_view contents)
@@ -2186,7 +2191,7 @@ static bool WritePrestigeFixtures(std::string_view versionDate)
     if (!TestFilesystem::MakeDirectory("csgo")
         || !TestFilesystem::MakeDirectory("csgo/scripts")
         || !TestFilesystem::MakeDirectory("csgo/scripts/items")
-        || !TestFilesystem::MakeDirectory("csgo_gc"))
+        || !TestFilesystem::MakeGcDirectory())
     {
         return false;
     }
@@ -2228,15 +2233,15 @@ static bool WritePrestigeFixtures(std::string_view versionDate)
     steamInf.push_back('\n');
 
     return schema.WriteToFile("csgo/scripts/items/items_game.txt")
-        && unusualLootLists.WriteToFile("csgo_gc/unusual_loot_lists.txt")
-        && inventory.WriteToFile("csgo_gc/inventory.txt")
+        && unusualLootLists.WriteToFile("csgo/gc/unusual_loot_lists.vt")
+        && inventory.WriteToFile("csgo/gc/inventory.vt")
         && WriteTextFile("csgo/steam.inf", steamInf);
 }
 
 static bool SetPersistedPlayerProgress(int level, int xp)
 {
     KeyValue inventory{ "inventory" };
-    if (!inventory.ParseFromFile("csgo_gc/inventory.txt"))
+    if (!inventory.ParseFromFile("csgo/gc/inventory.vt"))
     {
         return false;
     }
@@ -2249,13 +2254,13 @@ static bool SetPersistedPlayerProgress(int level, int xp)
 
     playerState->SetString("level", std::to_string(level));
     playerState->SetString("xp", std::to_string(xp));
-    return inventory.WriteToFile("csgo_gc/inventory.txt");
+    return inventory.WriteToFile("csgo/gc/inventory.vt");
 }
 
 static bool PersistedPlayerProgressIs(int level, int xp)
 {
     KeyValue inventory{ "inventory" };
-    if (!inventory.ParseFromFile("csgo_gc/inventory.txt"))
+    if (!inventory.ParseFromFile("csgo/gc/inventory.vt"))
     {
         return false;
     }
@@ -2269,7 +2274,7 @@ static bool PersistedPlayerProgressIs(int level, int xp)
 static bool PersistedItemHasDefIndex(uint64_t itemId, uint32_t defIndex)
 {
     KeyValue inventory{ "inventory" };
-    if (!inventory.ParseFromFile("csgo_gc/inventory.txt"))
+    if (!inventory.ParseFromFile("csgo/gc/inventory.vt"))
     {
         return false;
     }
@@ -2552,14 +2557,14 @@ static bool ServiceMedalsFollowBuildYearAndPersistPrestige()
 
 static void RemoveTournamentAccessFixtures()
 {
-    TestFilesystem::RemoveFile("csgo_gc/inventory.txt");
-    TestFilesystem::RemoveFile("csgo_gc/unusual_loot_lists.txt");
-    TestFilesystem::RemoveFile("csgo_gc/gc_loot_lists.txt");
+    TestFilesystem::RemoveFile("csgo/gc/inventory.vt");
+    TestFilesystem::RemoveFile("csgo/gc/unusual_loot_lists.vt");
+    TestFilesystem::RemoveFile("csgo/gc/gc_loot_lists.vt");
     TestFilesystem::RemoveFile("csgo/scripts/items/items_game.txt");
     TestFilesystem::RemoveDirectory("csgo/scripts/items");
     TestFilesystem::RemoveDirectory("csgo/scripts");
     TestFilesystem::RemoveDirectory("csgo");
-    TestFilesystem::RemoveDirectory("csgo_gc");
+    TestFilesystem::RemoveGcDirectory();
 }
 
 static bool WriteTournamentAccessFixtures(std::initializer_list<uint32_t> inventoryDefIndexes)
@@ -2567,7 +2572,7 @@ static bool WriteTournamentAccessFixtures(std::initializer_list<uint32_t> invent
     if (!TestFilesystem::MakeDirectory("csgo")
         || !TestFilesystem::MakeDirectory("csgo/scripts")
         || !TestFilesystem::MakeDirectory("csgo/scripts/items")
-        || !TestFilesystem::MakeDirectory("csgo_gc"))
+        || !TestFilesystem::MakeGcDirectory())
     {
         return false;
     }
@@ -2643,9 +2648,9 @@ static bool WriteTournamentAccessFixtures(std::initializer_list<uint32_t> invent
     KeyValue unusualLootLists{ "unusual_loot_lists" };
     KeyValue gcLootLists{ "gc_loot_lists" };
     return schema.WriteToFile("csgo/scripts/items/items_game.txt")
-        && inventory.WriteToFile("csgo_gc/inventory.txt")
-        && unusualLootLists.WriteToFile("csgo_gc/unusual_loot_lists.txt")
-        && gcLootLists.WriteToFile("csgo_gc/gc_loot_lists.txt");
+        && inventory.WriteToFile("csgo/gc/inventory.vt")
+        && unusualLootLists.WriteToFile("csgo/gc/unusual_loot_lists.vt")
+        && gcLootLists.WriteToFile("csgo/gc/gc_loot_lists.vt");
 }
 
 static uint64_t TournamentFixtureItemId(uint64_t steamId, uint32_t highItemId)
@@ -2888,14 +2893,14 @@ static bool SouvenirTokenInitializesMissingPurchasedCount()
 
 static void RemoveSeasonalOperationFixtures()
 {
-    TestFilesystem::RemoveFile("csgo_gc/inventory.txt");
-    TestFilesystem::RemoveFile("csgo_gc/unusual_loot_lists.txt");
-    TestFilesystem::RemoveFile("csgo_gc/gc_loot_lists.txt");
+    TestFilesystem::RemoveFile("csgo/gc/inventory.vt");
+    TestFilesystem::RemoveFile("csgo/gc/unusual_loot_lists.vt");
+    TestFilesystem::RemoveFile("csgo/gc/gc_loot_lists.vt");
     TestFilesystem::RemoveFile("csgo/scripts/items/items_game.txt");
     TestFilesystem::RemoveDirectory("csgo/scripts/items");
     TestFilesystem::RemoveDirectory("csgo/scripts");
     TestFilesystem::RemoveDirectory("csgo");
-    TestFilesystem::RemoveDirectory("csgo_gc");
+    TestFilesystem::RemoveGcDirectory();
 }
 
 static bool WriteSeasonalOperationFixtures()
@@ -2903,7 +2908,7 @@ static bool WriteSeasonalOperationFixtures()
     if (!TestFilesystem::MakeDirectory("csgo")
         || !TestFilesystem::MakeDirectory("csgo/scripts")
         || !TestFilesystem::MakeDirectory("csgo/scripts/items")
-        || !TestFilesystem::MakeDirectory("csgo_gc"))
+        || !TestFilesystem::MakeGcDirectory())
     {
         return false;
     }
@@ -2947,9 +2952,9 @@ static bool WriteSeasonalOperationFixtures()
     KeyValue unusualLootLists{ "unusual_loot_lists" };
     KeyValue gcLootLists{ "gc_loot_lists" };
     return schema.WriteToFile("csgo/scripts/items/items_game.txt")
-        && inventory.WriteToFile("csgo_gc/inventory.txt")
-        && unusualLootLists.WriteToFile("csgo_gc/unusual_loot_lists.txt")
-        && gcLootLists.WriteToFile("csgo_gc/gc_loot_lists.txt");
+        && inventory.WriteToFile("csgo/gc/inventory.vt")
+        && unusualLootLists.WriteToFile("csgo/gc/unusual_loot_lists.vt")
+        && gcLootLists.WriteToFile("csgo/gc/gc_loot_lists.vt");
 }
 
 static bool FindSeasonalOperation(const CMsgSOCacheSubscribed &subscription,
@@ -3253,9 +3258,9 @@ static bool RequestEventFavorites(ClientGC &gc, bool allEvents, uint64_t jobId,
 static bool EventFavoritesPersistAndPreserveRequestJobs()
 {
     constexpr uint64_t SteamId = 76561197960265729ull;
-    constexpr const char *InventoryPath = "csgo_gc/inventory.txt";
+    constexpr const char *InventoryPath = "csgo/gc/inventory.vt";
     TestFilesystem::RemoveFile(InventoryPath);
-    if (!TestFilesystem::MakeDirectory("csgo_gc"))
+    if (!TestFilesystem::MakeGcDirectory())
     {
         return false;
     }
@@ -3291,7 +3296,7 @@ static bool EventFavoritesPersistAndPreserveRequestJobs()
     }
 
     TestFilesystem::RemoveFile(InventoryPath);
-    TestFilesystem::RemoveDirectory("csgo_gc");
+    TestFilesystem::RemoveGcDirectory();
     return valid;
 }
 
@@ -3499,16 +3504,16 @@ static bool OfflineGCRequestsReceiveMinimalResponses()
 // knife pool is a single Case Hardened Karambit.
 static void RemoveGoldTradeUpFixtures()
 {
-    TestFilesystem::RemoveFile("csgo_gc/custom_cases.txt");
-    TestFilesystem::RemoveFile("csgo_gc/price_sheet.txt");
-    TestFilesystem::RemoveFile("csgo_gc/inventory.txt");
-    TestFilesystem::RemoveFile("csgo_gc/unusual_loot_lists.txt");
-    TestFilesystem::RemoveFile("csgo_gc/gc_loot_lists.txt");
+    TestFilesystem::RemoveFile("csgo/gc/custom_cases.vt");
+    TestFilesystem::RemoveFile("csgo/gc/price_sheet.vt");
+    TestFilesystem::RemoveFile("csgo/gc/inventory.vt");
+    TestFilesystem::RemoveFile("csgo/gc/unusual_loot_lists.vt");
+    TestFilesystem::RemoveFile("csgo/gc/gc_loot_lists.vt");
     TestFilesystem::RemoveFile("csgo/scripts/items/items_game.txt");
     TestFilesystem::RemoveDirectory("csgo/scripts/items");
     TestFilesystem::RemoveDirectory("csgo/scripts");
     TestFilesystem::RemoveDirectory("csgo");
-    TestFilesystem::RemoveDirectory("csgo_gc");
+    TestFilesystem::RemoveGcDirectory();
 }
 
 static bool WriteGoldTradeUpFixtures()
@@ -3516,7 +3521,7 @@ static bool WriteGoldTradeUpFixtures()
     if (!TestFilesystem::MakeDirectory("csgo")
         || !TestFilesystem::MakeDirectory("csgo/scripts")
         || !TestFilesystem::MakeDirectory("csgo/scripts/items")
-        || !TestFilesystem::MakeDirectory("csgo_gc"))
+        || !TestFilesystem::MakeGcDirectory())
     {
         return false;
     }
@@ -3661,10 +3666,10 @@ static bool WriteGoldTradeUpFixtures()
 
     KeyValue gcLootLists{ "gc_loot_lists" };
     return schema.WriteToFile("csgo/scripts/items/items_game.txt")
-        && inventory.WriteToFile("csgo_gc/inventory.txt")
-        && unusualLootLists.WriteToFile("csgo_gc/unusual_loot_lists.txt")
-        && gcLootLists.WriteToFile("csgo_gc/gc_loot_lists.txt")
-        && priceSheet.WriteToFile("csgo_gc/price_sheet.txt");
+        && inventory.WriteToFile("csgo/gc/inventory.vt")
+        && unusualLootLists.WriteToFile("csgo/gc/unusual_loot_lists.vt")
+        && gcLootLists.WriteToFile("csgo/gc/gc_loot_lists.vt")
+        && priceSheet.WriteToFile("csgo/gc/price_sheet.vt");
 }
 
 struct CraftOutcome
@@ -3779,7 +3784,7 @@ static bool GoldTradeUpContractsProduceKnives()
             && covert.destroyCount == 5 && covert.created
             && covert.createdItem.def_index() == 507
             && covert.createdItem.quality() == ItemSchema::QualityUnusual
-            && covert.createdItem.rarity() == ItemSchema::RarityImmortal // knives are shown as Contraband (gold), not Covert, so the trade-up lists skip them
+            && covert.createdItem.rarity() == ItemSchema::RarityAncient // knives keep their own (red) rarity
             && FindAttributeUint32(covert.createdItem, ItemSchema::AttributeTexturePrefab, paintKit) && paintKit == 44
             && FindAttributeFloat(covert.createdItem, ItemSchema::AttributeTextureWear, covertWear)
             && std::fabs(covertWear - 0.2f) < 0.0001f;
@@ -3810,7 +3815,7 @@ static bool GoldTradeUpContractsProduceKnives()
 
 static bool CasePityGuaranteesGoldWithinLimit()
 {
-    // config.txt is absent in tests, so the defaults apply: soft pity 25, guaranteed 50
+    // config.vt is absent in tests, so the defaults apply: soft pity 25, guaranteed 50
     const float base = 0.0001f;
     bool valid = CaseOpening::PityGoldChance(base, 0) == base
         && CaseOpening::PityGoldChance(base, 24) == base
@@ -3976,7 +3981,7 @@ static bool StoreListsAddedCustomCases()
     KeyValue &customCase = customCases.AddSubkey("test_case");
     customCase.AddString("based_on", "4001");
     customCase.AddSubkey("items").AddString("[custom_a]weapon_ak47", "rare");
-    if (!WriteGoldTradeUpFixtures() || !customCases.WriteToFile("csgo_gc/custom_cases.txt"))
+    if (!WriteGoldTradeUpFixtures() || !customCases.WriteToFile("csgo/gc/custom_cases.vt"))
     {
         RemoveGoldTradeUpFixtures();
         return false;
@@ -4731,7 +4736,7 @@ static bool AddedCasesListTheirSkinsByRarityWithAGoldTile()
 
 static bool CareerTracksGoalsAchievementsAndPersists()
 {
-    constexpr const char *Path = "csgo_gc/career_test.txt";
+    constexpr const char *Path = "csgo/gc/career_test.vt";
     TestFilesystem::RemoveFile(Path);
 
     Career::CaseInfo info;
@@ -4999,11 +5004,11 @@ static bool CustomPaintKitsReachTheSchemaAndGameFile()
     KeyValue &customCase = customCases.AddSubkey("test_case");
     customCase.AddString("based_on", "4001");
     customCase.AddSubkey("items").AddString("[mod_plain]weapon_ak47", "mythical");
-    if (!WriteGoldTradeUpFixtures() || !kits.WriteToFile("csgo_gc/custom_paint_kits.txt")
-        || !customCases.WriteToFile("csgo_gc/custom_cases.txt"))
+    if (!WriteGoldTradeUpFixtures() || !kits.WriteToFile("csgo/gc/custom_paint_kits.vt")
+        || !customCases.WriteToFile("csgo/gc/custom_cases.vt"))
     {
         RemoveGoldTradeUpFixtures();
-        TestFilesystem::RemoveFile("csgo_gc/custom_paint_kits.txt");
+        TestFilesystem::RemoveFile("csgo/gc/custom_paint_kits.vt");
         return false;
     }
 
@@ -5048,7 +5053,7 @@ static bool CustomPaintKitsReachTheSchemaAndGameFile()
     }
 
     RemoveGoldTradeUpFixtures();
-    TestFilesystem::RemoveFile("csgo_gc/custom_paint_kits.txt");
+    TestFilesystem::RemoveFile("csgo/gc/custom_paint_kits.vt");
     return valid;
 }
 
@@ -5064,7 +5069,7 @@ static bool CaseStoreListsPricedCustomCasesAsSpecialOffers()
     pricedCase.AddString("based_on", "4001");
     pricedCase.AddString("price", "500");
     pricedCase.AddSubkey("items").AddString("[custom_b]weapon_ak47", "rare");
-    if (!WriteGoldTradeUpFixtures() || !customCases.WriteToFile("csgo_gc/custom_cases.txt"))
+    if (!WriteGoldTradeUpFixtures() || !customCases.WriteToFile("csgo/gc/custom_cases.vt"))
     {
         RemoveGoldTradeUpFixtures();
         return false;
@@ -5122,7 +5127,7 @@ static bool CustomCaseReplacesContents()
     KeyValue &customCase = customCases.AddSubkey("4001");
     customCase.AddSubkey("items").AddString("[covert_b]weapon_ak47", "common");
     customCase.AddSubkey("golds").AddString("[covert_a]weapon_knife_karambit", "");
-    if (!WriteGoldTradeUpFixtures() || !customCases.WriteToFile("csgo_gc/custom_cases.txt"))
+    if (!WriteGoldTradeUpFixtures() || !customCases.WriteToFile("csgo/gc/custom_cases.vt"))
     {
         RemoveGoldTradeUpFixtures();
         return false;
@@ -5187,7 +5192,7 @@ static bool AddedCaseSkinsTradeUp()
     caseItems.AddString("[custom_a]weapon_ak47", "rare");
     caseItems.AddString("[custom_b]weapon_ak47", "mythical");
     caseItems.AddString("[custom_c]weapon_ak47", "ancient");
-    if (!WriteGoldTradeUpFixtures() || !customCases.WriteToFile("csgo_gc/custom_cases.txt"))
+    if (!WriteGoldTradeUpFixtures() || !customCases.WriteToFile("csgo/gc/custom_cases.vt"))
     {
         RemoveGoldTradeUpFixtures();
         return false;
@@ -5434,7 +5439,7 @@ static bool WriteStarShopFixtures()
     inventory.AddNumber("format_version", 1);
     inventory.AddSubkey("items");
     return schema.WriteToFile("csgo/scripts/items/items_game.txt")
-        && inventory.WriteToFile("csgo_gc/inventory.txt");
+        && inventory.WriteToFile("csgo/gc/inventory.vt");
 }
 
 static bool StarShopPatchReplacesOnlyTheNewestOperationsGoods()
@@ -5479,7 +5484,7 @@ static bool StarShopPatchReplacesOnlyTheNewestOperationsGoods()
 static bool WriteBotSkinFixtures()
 {
     if (!TestFilesystem::MakeDirectory("csgo") || !TestFilesystem::MakeDirectory("csgo/scripts")
-        || !TestFilesystem::MakeDirectory("csgo/scripts/items") || !TestFilesystem::MakeDirectory("csgo_gc"))
+        || !TestFilesystem::MakeDirectory("csgo/scripts/items") || !TestFilesystem::MakeGcDirectory())
     {
         return false;
     }
@@ -5509,9 +5514,9 @@ static bool WriteBotSkinFixtures()
     KeyValue unusualLootLists{ "unusual_loot_lists" };
     KeyValue gcLootLists{ "gc_loot_lists" };
     return schema.WriteToFile("csgo/scripts/items/items_game.txt")
-        && inventory.WriteToFile("csgo_gc/inventory.txt")
-        && unusualLootLists.WriteToFile("csgo_gc/unusual_loot_lists.txt")
-        && gcLootLists.WriteToFile("csgo_gc/gc_loot_lists.txt");
+        && inventory.WriteToFile("csgo/gc/inventory.vt")
+        && unusualLootLists.WriteToFile("csgo/gc/unusual_loot_lists.vt")
+        && gcLootLists.WriteToFile("csgo/gc/gc_loot_lists.vt");
 }
 
 static bool BotSkinsPickThemedStableSkins()
@@ -5613,7 +5618,7 @@ static bool CaseStoreListsCustomCasesFirstAndAgents()
     customCase.AddString("name", "Test Custom Case");
     customCase.AddSubkey("items").AddString("[covert_b]weapon_ak47", "common");
     customCase.AddSubkey("golds").AddString("[covert_a]weapon_knife_karambit", "");
-    if (!WriteGoldTradeUpFixtures() || !customCases.WriteToFile("csgo_gc/custom_cases.txt"))
+    if (!WriteGoldTradeUpFixtures() || !customCases.WriteToFile("csgo/gc/custom_cases.vt"))
     {
         RemoveGoldTradeUpFixtures();
         return false;
@@ -5627,7 +5632,7 @@ static bool CaseStoreListsCustomCasesFirstAndAgents()
         valid = data.find("[4001,4002,5,") == 1 && data.find(",\"Test Custom Case\"]") != std::string::npos;
     }
 
-    TestFilesystem::RemoveFile("csgo_gc/custom_cases.txt");
+    TestFilesystem::RemoveFile("csgo/gc/custom_cases.vt");
     RemoveGoldTradeUpFixtures();
     return valid;
 }
@@ -5946,11 +5951,11 @@ int main()
     // the career pays bonus stars and chat messages as it unlocks things, which would shift the exact star
     // balances and message order other tests check; its own test uses Career directly. the config is read once
     // on first use, so writing the file here is enough
-    TestFilesystem::MakeDirectory("csgo_gc");
+    TestFilesystem::MakeGcDirectory();
     {
         KeyValue config{ "config" };
         config.AddNumber("career_tracking", 0);
-        config.WriteToFile("csgo_gc/config.txt");
+        config.WriteToFile("csgo/gc/config.vt");
     }
 
     struct TestCase
@@ -6050,12 +6055,12 @@ int main()
     bool allPassed = true;
     for (const TestCase &test : tests)
     {
-        TestFilesystem::RemoveFile("csgo_gc/career.txt");
+        TestFilesystem::RemoveFile("csgo/gc/career.vt");
         const bool passed = test.run();
         std::printf("%s: %s\n", test.name, passed ? "PASS" : "FAIL");
         allPassed &= passed;
     }
 
-    TestFilesystem::RemoveFile("csgo_gc/config.txt");
+    TestFilesystem::RemoveFile("csgo/gc/config.vt");
     return allPassed ? 0 : 1;
 }
