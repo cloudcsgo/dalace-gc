@@ -3323,9 +3323,9 @@ void ClientGC::LocalPlayerMatchEnd(const LocalMatchResult &result)
     const auto showCurrentSkill = [&]
     {
         const bool competitive = !strcmp(stat, "wins_competitive");
-        const bool system = GetConfig().RankSystem().enabled;
+        const bool rankSystemOn = GetConfig().RankSystem().enabled;
         const uint32_t rank = !GetConfig().PrimeStatus() ? 0
-            : system ? RankFor(competitive ? "points_competitive" : "points_wingman", 18)
+            : rankSystemOn ? RankFor(competitive ? "points_competitive" : "points_wingman", 18)
                      : static_cast<uint32_t>(competitive ? GetConfig().CompetitiveRank() : GetConfig().WingmanRank());
         showSkill = true;
         skillOld = rank;

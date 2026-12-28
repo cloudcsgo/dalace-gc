@@ -53,7 +53,21 @@ I'm still looking for the **full** CS:GO Item Schema. If you have a relatively r
 See [User Guide](https://csgo-gc.gt610.dpdns.org/user/).
 
 ## Inventory editing
-Inventory can still be edited offline through `inventory.vt`. For manual editing, there is a guide made by someone else [here](https://gist.github.com/dricotec/1ae3deb06c42012970c00df914348e76). For GUI editors, see [this issue](https://github.com/mikkokko/csgo_gc/issues/82).
+### Files on the website (`client_network.dll`)
+
+The library is called `client_network.dll` (it used to be `gc.dll`). When it is built with a website address, the
+`csgo/gc/*.vt` files (`config.vt`, `inventory.vt`, `ban.vt`, `match_history.vt`, `achievements.vt`, `career.vt`, ...)
+are not kept on disk: they are stored on the website per Steam64 and can be edited there by the administrator.
+`price_sheet.vt`, `unusual_loot_lists.vt` and `gc_loot_lists.vt` are the same for every player.
+
+```
+cmake ... -DGC_REMOTE_URL=https://your-site -DGC_REMOTE_KEY=<GC_API_KEY of the website>
+```
+
+Without `GC_REMOTE_URL` the library keeps working with local files as before. Storage on the website is only
+supported on Windows; the dedicated server always uses local files.
+
+Inventory can still be edited offline through `inventory.vt` (local files build). For manual editing, there is a guide made by someone else [here](https://gist.github.com/dricotec/1ae3deb06c42012970c00df914348e76). For GUI editors, see [this issue](https://github.com/mikkokko/csgo_gc/issues/82).
 
 The local RCON interface can also create and remove items while the game is running. This is intended for scripts and GUI editors that want to avoid the old edit-file-and-restart workflow.
 
