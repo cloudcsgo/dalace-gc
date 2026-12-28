@@ -80,7 +80,7 @@ body:
     id: gc_log
     attributes:
       label: "Log output"
-      description: 'If applicable: set `"log_output"  "1"` in `csgo_gc/config.txt`, reproduce the issue, and paste sanitized log text here. Remove Steam identifiers, account details, local paths, credentials, tokens, and other sensitive data.'
+      description: 'If applicable: set `"log_output"  "1"` in `config.vt` (in the `csgo/gc` folder, or in your player folder in the website file explorer when the files are stored on the website), reproduce the issue, and paste sanitized log text here. Remove Steam identifiers, account details, local paths, credentials, tokens, and other sensitive data.'
       placeholder: "Paste sanitized contents of gc_log.txt and CS:GO console output..."
 
   - type: textarea
